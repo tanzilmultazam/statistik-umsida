@@ -199,4 +199,5 @@ $daftarId = @($sumberOA | ForEach-Object { ConvertTo-Str (Get-Ekor $_.id) }) -jo
 $katalog = $cfg.jurnal | ConvertTo-Json -Depth 5 -Compress
 Write-Data 'jurnal.js' 'DATA_JURNAL' ("`"waktu`":`"$waktu`",`"katalog`":$katalog,`"profil`":[`n$profil`n],`n$isiJurnal")
 Write-Data 'publikasi.js' 'DATA_PUBLIKASI' ("`"waktu`":`"$waktu`",`"terbitanUmsida`":[$daftarId],`n$isiPub")
+& (Join-Path $PSScriptRoot 'ringkas-jurnal.ps1')
 Write-Output 'Selesai.' | Out-Host
