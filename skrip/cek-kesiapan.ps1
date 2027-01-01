@@ -433,7 +433,7 @@ $pekerja = {
                 if ($dpn.Length -lt 1500) { $dpn = $pt.Substring(0, [Math]::Min(6000, $pt.Length)) }
                 $kn = @(($j.nama.ToLower() -replace '[^a-z ]', ' ').Split(' ') | Where-Object { $_.Length -gt 3 }); $dl = $dpn.ToLower()
                 $uji.Add(@{
-                    sirahan = ((@($kn | Where-Object { $dl.Contains($_) }).Count -ge [Math]::Ceiling($kn.Count * 0.7)) -or $dpn -cmatch ('\b' + [regex]::Escape($j.s) + '\b')) -and $dpn -match '\bvol(?:ume)?\b\.?\s*\d' -and $dpn -match '\b20\d{2}\b'
+                    sirahan = ((@($kn | Where-Object { $dl.Contains($_) }).Count -ge [Math]::Ceiling($kn.Count * 0.7)) -or $dpn -cmatch ('\b' + [regex]::Escape($j.s) + '\b') -or ($j.s.Length -ge 5 -and $dl.Contains($j.s.ToLower()))) -and $dpn -match '\bvol(?:ume)?\b\.?\s*\(?\d' -and $dpn -match '\b20\d{2}\b'
                     lisensi = $dpn -match 'creative commons|\bCC[- ]BY|open access article|lisensi'
                     hakcipta = $dpn -match 'copyright|hak cipta|\u00A9'
                     riwayat = $dpn -match '(?:received|accepted|revised|published|available online|diterima|direvisi|disetujui|diterbitkan|submitted)\b[^\n]{0,20}\n?[^\n]{0,20}\d{4}'
