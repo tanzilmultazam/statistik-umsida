@@ -138,6 +138,17 @@ h4 { font-size: 13px; margin: 18px 0 0; color: var(--tinta-2); font-weight: 600;
 .kartu .catatan { margin-top: 12px; }
 .kisi.tiga > .kartu > p:not(.ket) { font-size: 14px; margin: 10px 0 0; }
 .kisi.tiga .temuan { margin-top: 14px; font-size: 14px; }
+.kartu .buka { margin-top: 14px; width: 100%; }
+#metadata:focus { outline: none; }
+#metadata .saring { margin-top: 0; }
+.meter.kolom { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 8px; margin-top: 0; }
+.meter.kolom button { text-align: left; padding: 10px 12px; border-color: var(--garis); }
+.meter.kolom button[aria-pressed="true"] { border-color: var(--s1); background: var(--sorot); }
+.meter.kolom p { gap: 10px; }
+#metadata .perhatian { margin-top: 14px; color: var(--tinta); font-size: 14px; }
+#metadata h4 { margin-bottom: 10px; }
+#metadata td { min-width: 150px; }
+#metadata td.judul { min-width: 240px; width: 48%; }
 .kisi.satu { grid-template-columns: minmax(0, 1fr); }
 .angka .kecil { font-size: 19px; }
 .st { display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; font-size: 13.5px; }

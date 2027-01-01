@@ -1,18 +1,20 @@
 'use strict';
 // Kartu tiga edisi terakhir, artikel karya editor, serta asal editor dan mitra bestari pada halaman rinci jurnal.
-window.buatEdisi = ({ el, bulat, persen, namaNegara }) => {
+window.buatEdisi = ({ el, bulat, persen, namaNegara, tabel, bersih }) => {
   const ASEAN = new Set(['MY', 'SG', 'TH', 'PH', 'VN', 'BN', 'TL', 'KH', 'MM', 'LA']);
   const tglId = (t) => (t ? new Date(t + 'T00:00:00Z').toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }) : '');
-  const METADATA = [['doi', 'DOI terdaftar'], ['abstrak', 'Abstrak'], ['rujukan', 'Daftar rujukan'], ['lisensi', 'Lisensi'], ['orcid', 'ORCID penulis'], ['afiliasi', 'Afiliasi penulis']];
-  const ukur = (l, n, total) => el('div', null, el('p', null, el('span', null, l), el('b', null, `${bulat(n)}/${bulat(total)}`)),
-    el('div', { class: 'rel' }, el('i', { style: `width:${total ? (n / total) * 100 : 0}%` })));
+  // Kode unsur mengikuti skrip/cek-edisi.ps1: [kode, nama bidang, label, sebutan saat kosong]
+  const UNSUR = [['d', 'doi', 'DOI terdaftar', 'DOI'], ['a', 'abstrak', 'Abstrak', 'abstrak'], ['r', 'rujukan', 'Daftar rujukan', 'daftar rujukan'], ['l', 'lisensi', 'Lisensi', 'lisensi'],
+    ['o', 'orcid', 'ORCID penulis', 'ORCID'], ['f', 'afiliasi', 'Afiliasi penulis', 'afiliasi'], ['c', 'crossmark', 'Crossmark', 'Crossmark']];
+  const SEBUT = Object.fromEntries(UNSUR.map(([k, , , s]) => [k, s]));
+  const kurangUnsur = (a, k) => a.k.includes('d') || a.k.includes(k); // tanpa DOI terdaftar, unsur lain ikut kosong
   const daftarJumlah = (items, nama) => items.map(([k, n]) => `${nama ? nama(k) : k} (${bulat(n)})`).join(', ');
   const luar = (url, ...isi) => el('a', { href: url, target: '_blank', rel: 'noopener' }, ...isi);
 
-  function kartu(j, e) {
+  function kartu(j, e, bukaMeta) {
     const taklukan = e.penulis - e.kenal, asing = e.negara.filter(([k]) => k !== 'ID');
     const nAsean = asing.filter(([k]) => ASEAN.has(k)), nLain = asing.filter(([k]) => !ASEAN.has(k));
-    const lengkap = e.n ? METADATA.reduce((a, [k]) => a + e.meta[k], 0) / (METADATA.length * e.n) : null;
+    const lengkap = e.n ? UNSUR.reduce((a, [, k]) => a + e.meta[k], 0) / (UNSUR.length * e.n) : null, perlu = (e.art || []).filter((x) => x.k).length;
     const provTerbaca = e.provinsi.reduce((a, [, n]) => a + n, 0);
     const berjalan = e.bln && e.th && Date.UTC(e.th, e.bln, 1) > Date.now() || /in progress|on progress/i.test(e.j);
     const baris = (l, v, k) => el('div', null, el('dt', null, l), el('dd', null, v, k && el('small', null, k)));
@@ -33,14 +35,69 @@ window.buatEdisi = ({ el, bulat, persen, namaNegara }) => {
         el('details', null, el('summary', null, 'Lihat provinsi dan afiliasi'),
           e.provinsi.length ? el('p', null, el('b', null, 'Provinsi: '), daftarJumlah(e.provinsi)) : null,
           e.inst.length ? el('p', null, el('b', null, 'Afiliasi: '), daftarJumlah(e.inst), e.lembaga > e.inst.length ? `, dan ${bulat(e.lembaga - e.inst.length)} lainnya` : '') : null),
-        el('h4', null, 'Metadata di Crossref'),
+        el('h4', null, 'Metadata dan DOI'),
+        el('dl', { class: 'rinci' },
+          baris('Kelengkapan', persen(lengkap), 'rata-rata tujuh unsur di Crossref'),
+          baris('DOI terdaftar', `${bulat(e.meta.doi)}/${bulat(e.n)}`, 'artikel'),
+          baris('Crossmark', `${bulat(e.meta.crossmark)}/${bulat(e.n)}`, 'artikel')),
         e.crGagal ? el('p', { class: 'ket' }, 'Crossref tidak menjawab saat data diambil, jadi angkanya belum lengkap.') : null,
-        el('p', { class: 'ket' }, el('b', { class: 'besar' }, persen(lengkap)), ' rata-rata enam unsur di bawah'),
-        el('div', { class: 'meter' }, METADATA.map(([k, l]) => ukur(l, e.meta[k], e.n)), ukur('Crossmark', e.meta.crossmark, e.n), ukur('Pendanaan (bila ada)', e.meta.dana, e.n)),
-        el('p', { class: 'ket catatan' }, `Di situs jurnal: afiliasi semua penulis terisi pada ${bulat(e.ojs.afiliasi)} artikel, ORCID pada ${bulat(e.ojs.orcid)} artikel.`),
-        e.tanpaDoi.length ? el('details', null, el('summary', null, `${bulat(e.n - e.meta.doi)} artikel tidak ditemukan di Crossref`),
-          el('p', null, e.tanpaDoi.flatMap((a, i) => [i ? ', ' : '', luar(`${j.url}/article/view/${a}`, 'artikel ' + a)]), e.n - e.meta.doi > e.tanpaDoi.length ? ', dan lainnya' : '')) : null,
+        perlu ? el('button', { type: 'button', class: 'buka', onclick: () => bukaMeta(e.i) }, `Lihat ${bulat(perlu)} artikel yang perlu dibenahi`) : null,
       ] : el('p', { class: 'kosong' }, 'Data artikelnya belum terbaca.'));
+  }
+
+  // Langkah perbaikan satu artikel: yang kosong di situs diisi dulu, lalu metadatanya disetor ke Crossref.
+  function langkah(a) {
+    if (a.lama) return a.k.includes('d') ? 'Periksa DOI di situs jurnal, lalu daftarkan ke Crossref' : 'Lengkapi afiliasi di situs jurnal, lalu setor ulang ke Crossref';
+    const isi = [...(a.k.includes('d') ? 'dof' : 'of')].filter((k) => a.s.includes(k) && kurangUnsur(a, k)).map((k) => SEBUT[k]);
+    return [isi.length && `Isi ${isi.join(', ')} di OJS`, a.k.includes('d') ? 'daftarkan DOI ke Crossref' : 'setor ulang metadata ke Crossref'].filter(Boolean).join(', lalu ').replace(/^./, (x) => x.toUpperCase());
+  }
+  const sebutKurang = (a) => (a.lama ? (a.k.includes('d') ? 'DOI kosong' : 'Afiliasi sebagian penulis tidak terbaca')
+    : a.k.includes('d') ? (a.s.includes('d') ? 'DOI tidak ada di metadata situs' : 'DOI belum terdaftar di Crossref') + ', jadi unsur lain ikut kosong'
+      : 'Belum ada: ' + [...a.k].map((k) => SEBUT[k]).join(', '));
+
+  // Satu bagian untuk seluruh urusan metadata dan DOI: ringkasan per unsur, lalu daftar artikelnya.
+  function metadata(j, lama) {
+    const semua = j.edisi.flatMap((e) => (e.art || []).map((a) => ({ ...a, e })));
+    const punya = new Set(semua.map((a) => a.d).filter(Boolean));
+    const tua = lama.filter((a) => !a.d || !punya.has(a.d));
+    if (!semua.length && !tua.length) return null;
+    let ed = semua.length ? '' : 'lama', un = '';
+    const wadah = el('section', { class: 'kartu', id: 'metadata', tabindex: -1 });
+    const pilihan = (label, nilai, daftar, ubah) => el('label', null, label, el('select', { onchange: (x) => { ubah(x.target.value); segar(); } }, daftar.map(([v, l]) => el('option', { value: v, selected: v === nilai }, l))));
+    function segar() {
+      const darLama = ed === 'lama', pakai = darLama ? tua : semua.filter((a) => !ed || String(a.e.i) === ed);
+      const unsur = darLama ? [['d', '', 'DOI tercatat'], ['f', '', 'Afiliasi semua penulis terbaca']] : UNSUR;
+      if (un && !unsur.some(([k]) => k === un)) un = '';
+      const kurang = (a, k) => (darLama ? a.k.includes(k) : kurangUnsur(a, k));
+      const baris = pakai.filter((a) => (un ? kurang(a, un) : a.k));
+      const terdaftar = pakai.filter((a) => !a.k.includes('d'));
+      const rata = darLama || terdaftar.length < 2 ? [] : UNSUR.slice(1).filter(([k]) => terdaftar.every((a) => a.k.includes(k))).map(([, , l]) => l);
+      wadah.replaceChildren(...[
+        el('div', { class: 'saring' },
+          pilihan('Edisi', ed, [...(semua.length ? [['', 'Tiga edisi terakhir'], ...j.edisi.filter((e) => e.n).map((e) => [String(e.i), e.j])] : []), ...(tua.length ? [['lama', 'Artikel lainnya, menurut OpenAlex']] : [])], (v) => { ed = v; }),
+          pilihan('Unsur yang kosong', un, [['', 'Semua'], ...unsur.map(([k, , l]) => [k, l])], (v) => { un = v; })),
+        el('div', { class: 'meter kolom' }, unsur.map(([k, , l]) => {
+          const ada = pakai.filter((a) => !kurang(a, k)).length;
+          return el('button', { type: 'button', 'aria-pressed': String(un === k), title: 'Tampilkan artikel yang kosong', onclick: () => { un = un === k ? '' : k; segar(); } },
+            el('p', null, el('span', null, l), el('b', null, `${bulat(ada)}/${bulat(pakai.length)}`)), el('div', { class: 'rel' }, el('i', { style: `width:${pakai.length ? (ada / pakai.length) * 100 : 0}%` })));
+        })),
+        rata.length ? el('p', { class: 'ket perhatian' }, el('b', null, 'Kosong di semua artikel: '), `${rata.join(', ')}. Periksa pengaturan penyetoran Crossref di OJS dulu, sebelum membenahi artikel satu per satu.`) : null,
+        el('h4', null, `${bulat(baris.length)} artikel perlu dibenahi`),
+        baris.length ? tabel({
+          data: baris, urut: 1, perHal: 15, cari: 'Cari judul atau DOI', label: 'Artikel yang perlu dibenahi', berkas: 'perlu-dibenahi-' + j.s.toLowerCase().replace(/\W+/g, '-'),
+          teks: (a) => `${a.t} ${a.d}`,
+          kol: [
+            { nama: 'Artikel', kelas: 'judul', nilai: (a) => bersih(a.t) || 'Artikel ' + a.i, isi: (a) => [
+              luar(a.lama ? (a.d ? 'https://doi.org/' + a.d : 'https://openalex.org/' + a.i) : `${j.url}/article/view/${a.i}`, bersih(a.t) || 'Artikel ' + a.i),
+              el('div', { class: 'sub' }, [a.lama ? a.th : a.e.j, a.d || 'tanpa DOI'].filter(Boolean).join(' \u00b7 '))] },
+            { nama: 'Yang kurang', nilai: (a) => (a.k.includes('d') ? 9 : a.k.length), csv: sebutKurang, isi: sebutKurang },
+            { nama: 'Langkah', csv: langkah, isi: (a) => [langkah(a), a.lama ? null : el('div', { class: 'sub' }, luar(`${j.url}/workflow/access/${a.i}`, 'Buka di OJS'))] },
+            { nama: 'Edisi', hanyaCsv: true, csv: (a) => (a.lama ? a.th : a.e.j) }, { nama: 'DOI', hanyaCsv: true, csv: (a) => a.d },
+            { nama: 'Alamat OJS', hanyaCsv: true, csv: (a) => (a.lama ? '' : `${j.url}/workflow/access/${a.i}`) }] }) : null,
+        el('p', { class: 'ket catatan' }, darLama ? 'Dibaca dari catatan OpenAlex, yang bisa tertinggal dari perbaikan di situs jurnal.' : 'ORCID dan afiliasi dianggap ada di Crossref bila sedikitnya satu penulis memilikinya. Tautan OJS memerlukan akun editor jurnal.')].filter(Boolean));
+    }
+    segar();
+    return { wadah, buka: (i) => { ed = String(i); un = ''; segar(); wadah.scrollIntoView({ block: 'start' }); wadah.focus({ preventScroll: true }); } };
   }
 
   function karyaEditor(j) {
@@ -68,10 +125,16 @@ window.buatEdisi = ({ el, bulat, persen, namaNegara }) => {
       d.inst.length ? el('details', null, el('summary', null, 'Lihat lembaga'), el('p', null, d.inst.join(', '))) : null);
   }
 
-  return (j) => (!j ? [] : [
-    el('h2', null, 'Tiga edisi terakhir'),
-    j.edisi.length ? el('div', { class: 'kisi tiga' }, j.edisi.map((e) => kartu(j, e))) : el('p', { class: 'ket' }, 'Belum ada edisi yang memuat artikel di situs jurnal ini.'),
-    el('h2', null, 'Editor dan mitra bestari'),
-    el('div', { class: 'kisi tiga' }, dewan('Dewan editor', j.editor, j.url), dewan('Mitra bestari', j.mitra, j.url), karyaEditor(j)),
-  ]);
+  // lama: artikel dari OpenAlex ({i, t, d, th, k, lama}) untuk melacak metadata di luar tiga edisi terakhir.
+  return (j, lama = []) => {
+    if (!j) return [];
+    const meta = metadata(j, lama);
+    return [
+      el('h2', null, 'Tiga edisi terakhir'),
+      j.edisi.length ? el('div', { class: 'kisi tiga' }, j.edisi.map((e) => kartu(j, e, (i) => meta.buka(i)))) : el('p', { class: 'ket' }, 'Belum ada edisi yang memuat artikel di situs jurnal ini.'),
+      meta && el('h2', null, 'Kelengkapan metadata dan DOI'), meta && meta.wadah,
+      el('h2', null, 'Editor dan mitra bestari'),
+      el('div', { class: 'kisi tiga' }, dewan('Dewan editor', j.editor, j.url), dewan('Mitra bestari', j.mitra, j.url), karyaEditor(j)),
+    ].filter(Boolean);
+  };
 };

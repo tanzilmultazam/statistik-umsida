@@ -225,7 +225,6 @@
       el('rect', { x: i * lb, width: Math.max(1, lb - 2), y: T - Math.max(1, v / m * T), height: Math.max(1, v / m * T), fill: 'var(--s1)' })));
   }
   const angka = (items) => el('dl', { class: 'angka' }, items.map(([l, v, k]) => el('div', null, el('dt', null, l), el('dd', null, v, k && el('small', null, k)))));
-  const meter = (l, v) => el('div', null, el('p', null, el('span', null, l), el('b', null, persen(v))), el('div', { class: 'rel' }, el('i', { style: `width:${(v || 0) * 100}%` })));
 
   // ---------- Tabel ----------
   // kol: {nama, nilai(r), isi?(r), num?, fmt?, tip?, kelas?, csv?}
@@ -457,8 +456,6 @@
         ]),
         el('div', { class: 'kisi' }, grafikDasar(d, rows, [a, b], 'Artikel'),
           kolom({ judul: 'Dampak 2 tahun', ket: 'Sitasi tahun itu ke artikel dua tahun sebelumnya, per artikel. Tidak mengikuti saringan tahun.', data: thnD.map((x) => ({ x, v: [dampak2(j.karya, x) || 0] })), seri: warnai('sitasi per artikel'), fmt: des2 }),
-          el('section', { class: 'kartu' }, el('h3', null, 'Kelengkapan metadata'), el('p', { class: 'ket' }, 'Metadata yang kosong membuat sitasi dan afiliasi tidak terhitung.'),
-            el('div', { class: 'meter' }, meter('Artikel dengan DOI', r.n ? r.doi / r.n : null), meter('Artikel dengan afiliasi semua penulis terbaca', r.n ? r.lengkap / r.n : null), meter('Penulis dengan afiliasi terbaca', r.nPen ? 1 - r.nKosong / r.nPen : null))),
           batang({ judul: 'Negara asal penulis', ket: 'Jumlah artikel.', items: hitung(rows, (w) => w[NEGARA]).slice(0, 10).map(([k, n]) => ({ nama: namaNegara(d.negara[k]), n })), total: r.n }),
           batang({ judul: 'Institusi penulis selain UMSIDA', ket: 'Jumlah artikel.', items: hitung(rows, (w) => w[INST]).slice(0, 10).map(([k, n]) => ({ nama: d.institusi[k][1], n })), total: r.n }),
           batang({ judul: 'Topik utama', ket: 'Klasifikasi otomatis OpenAlex, dalam bahasa Inggris.', items: hitung(rows, (w) => w[TOPIK]).slice(0, 10).map(([k, n]) => ({ nama: d.topik[k], n })), total: r.n }),
@@ -468,7 +465,7 @@
     const info = [j.akreditasi, j.bidang, j.issn.length && 'ISSN ' + j.issn.join(', '), j.doaj && 'Terindeks DOAJ'].filter(Boolean).join(' · ');
     utama.replaceChildren(el('a', { class: 'kembali', href: '#/jurnal' + ekor(par) }, '← Semua jurnal'), el('h1', null, j.nama),
       el('p', { class: 'ket' }, info, ' · ', j.url && [el('a', { href: j.url, target: '_blank', rel: 'noopener' }, 'Situs jurnal'), ' · '], el('a', { href: 'https://openalex.org/' + id, target: '_blank', rel: 'noopener' }, 'OpenAlex')),
-      ...edisi(de.jurnal.find((x) => x.id === id)), el('h2', null, 'Kinerja sitasi'), saringan(par, th.kendali, segar), isi);
+      ...edisi(de.jurnal.find((x) => x.id === id), j.karya.map((w) => ({ i: w[ID], t: w[JUDUL], d: (w[DOI] || '').toLowerCase(), th: w[TAHUN], k: (w[DOI] ? '' : 'd') + (w[NPEN] > 0 && w[NKOSONG] === 0 ? '' : 'f'), lama: true }))), el('h2', null, 'Kinerja sitasi'), saringan(par, th.kendali, segar), isi);
     segar();
   }
 
@@ -634,7 +631,7 @@
       el('h2', null, 'Tiga edisi terakhir per jurnal'), el('dl', null,
         df('Edisi', 'Tiga edisi dengan volume dan nomor tertinggi yang sudah memuat artikel. Edisi yang masih berjalan ikut ditampilkan dan ditandai.'),
         df('Asal penulis', 'Nama dan afiliasi dibaca dari metadata situs jurnal, lalu dicocokkan ke OpenAlex dan ROR untuk negara dan provinsinya. Satu orang dihitung sekali per edisi. Persentase internal dihitung dari penulis yang asalnya terbaca. Asia Tenggara tidak termasuk Indonesia.'),
-        df('Metadata dan Crossmark', 'Yang dihitung adalah metadata yang sudah disetor ke Crossref, bukan yang hanya tampil di situs. Artikel yang DOI-nya tidak terdaftar dihitung nol pada semua unsur.'),
+        df('Metadata dan Crossmark', 'Yang dihitung adalah metadata yang sudah disetor ke Crossref, bukan yang hanya tampil di situs. Artikel yang DOI-nya tidak terdaftar dihitung nol pada semua unsur. Artikel di luar tiga edisi terakhir dinilai dari catatan OpenAlex.'),
         df('Artikel karya editor', 'Artikel 12 bulan terakhir yang salah satu penulisnya tercantum di halaman dewan editor, dicocokkan dari nama lengkap atau ORCID.'),
         df('Asal editor dan mitra bestari', 'Hanya negara yang tertulis di halaman editor dan mitra bestari yang terhitung. Jumlah orangnya taksiran dari teks halaman.')),
       el('h2', null, 'Kesiapan akreditasi dan Scopus'), el('dl', null,
@@ -654,7 +651,7 @@
 
   const tidakAda = (apa, kembali) => utama.replaceChildren(el('h1', null, apa + ' tidak ditemukan'), el('p', null, el('a', { href: kembali }, 'Kembali ke daftar')));
 
-  const edisi = window.buatEdisi({ el, bulat, persen, namaNegara });
+  const edisi = window.buatEdisi({ el, bulat, persen, namaNegara, tabel, bersih });
   const kesiapan = window.buatKesiapan({ el, angka, batang, tabel, saringan, ganti, ekor, muat, tidakAda, utama, bulat, persen });
   const masuk = window.buatMasuk({ el, utama, ulang: () => rute() });
 
