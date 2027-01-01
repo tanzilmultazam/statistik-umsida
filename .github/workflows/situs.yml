@@ -1,0 +1,45 @@
+name: Situs statistik
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '0 19 1 * *' # tanggal 2 pukul 02.00 WIB, setiap bulan
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: situs
+
+jobs:
+  terbit:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Perbarui data dari OpenAlex
+        if: github.event_name != 'push'
+        shell: pwsh
+        env:
+          OPENALEX_API_KEY: ${{ secrets.OPENALEX_API_KEY }}
+        run: ./skrip/perbarui-data.ps1
+      - name: Simpan data baru
+        if: github.event_name != 'push'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data
+          git diff --cached --quiet || (git commit -m "Perbarui data OpenAlex" && git push)
+      - name: Siapkan berkas situs
+        run: mkdir _situs && cp -r index.html aset data _situs/
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _situs
+      - id: pages
+        uses: actions/deploy-pages@v5
