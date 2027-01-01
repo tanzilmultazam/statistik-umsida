@@ -77,6 +77,7 @@ function Get-Nomor($k, [string]$id, [scriptblock]$buat) {
 
 $pilih = 'id,doi,title,publication_year,type,cited_by_count,counts_by_year,fwci,citation_normalized_percentile,open_access,primary_location,authorships,primary_topic,is_retracted,sustainable_development_goals'
 $institusi = [string]$cfg.institusi
+$asean = 'MY', 'SG', 'TH', 'PH', 'VN', 'BN', 'TL', 'KH', 'MM', 'LA'
 
 function Get-Karya([string]$filter, [bool]$semuaPenulis, [string]$label) {
     $tipe = New-Kamus; $oa = New-Kamus; $sumber = New-Kamus; $bidang = New-Kamus
@@ -122,7 +123,7 @@ function Get-Karya([string]$filter, [bool]$semuaPenulis, [string]$label) {
             if ($p) { if ($p.is_in_top_10_percent) { $tanda += 1 }; if ($p.is_in_top_1_percent) { $tanda += 2 } }
             if ($w.is_retracted) { $tanda += 4 }
 
-            $jml = 0; $jmlUms = 0; $jmlKosong = 0
+            $jml = 0; $jmlUms = 0; $jmlKosong = 0; $jmlLn = 0; $jmlAsean = 0
             $dPenulis = New-Object Collections.Generic.List[int]
             $hNegara = New-Object 'Collections.Generic.HashSet[int]'
             $hInst = New-Object 'Collections.Generic.HashSet[int]'
@@ -136,6 +137,9 @@ function Get-Karya([string]$filter, [bool]$semuaPenulis, [string]$label) {
                     [void]$hInst.Add((Get-Nomor $inst ([string]$i.id) { '[' + (ConvertTo-Str (Get-Ekor $i.id)) + ',' + (ConvertTo-Str $i.display_name) + ',' + (ConvertTo-Str $i.country_code) + ']' }))
                 }
                 foreach ($c in $a.countries) { if ($c) { $ada = $true; [void]$hNegara.Add((Get-Nomor $negara ([string]$c) { ConvertTo-Str $c })) } }
+                # Luar negeri: negara penulis terbaca dan tidak ada Indonesia di antaranya.
+                $neg = @($a.countries | Where-Object { $_ })
+                if (-not $milik -and $neg.Count -and $neg -notcontains 'ID') { $jmlLn++; if (@($neg | Where-Object { $asean -contains $_ }).Count) { $jmlAsean++ } }
                 if ($milik) { $jmlUms++; if ($a.author_position -eq 'first') { $tanda += 8 } }
                 elseif (-not $ada) { $jmlKosong++ }
                 if (($semuaPenulis -or $milik) -and $a.author.id) {
@@ -148,7 +152,7 @@ function Get-Karya([string]$filter, [bool]$semuaPenulis, [string]$label) {
             $thn = 0; if ($w.publication_year) { $thn = [int]$w.publication_year }
             $doi = $null; if ($w.doi) { $doi = ([string]$w.doi).Replace('https://doi.org/', '') }
 
-            $baris.Add('[' + (ConvertTo-Str $id) + ',' + (ConvertTo-Str $w.title) + ',' + (ConvertTo-Str $doi) + ",$thn,$nTipe,$([int]$w.cited_by_count),$fw,[$sit],$nOa,$nSumber,$nBidang,$nTopik,$tanda,$jml,$jmlUms,$jmlKosong,[" + ($dPenulis -join ',') + '],[' + (@($hNegara) -join ',') + '],[' + (@($hInst) -join ',') + "],[$sdg]]")
+            $baris.Add('[' + (ConvertTo-Str $id) + ',' + (ConvertTo-Str $w.title) + ',' + (ConvertTo-Str $doi) + ",$thn,$nTipe,$([int]$w.cited_by_count),$fw,[$sit],$nOa,$nSumber,$nBidang,$nTopik,$tanda,$jml,$jmlUms,$jmlKosong,[" + ($dPenulis -join ',') + '],[' + (@($hNegara) -join ',') + '],[' + (@($hInst) -join ',') + "],[$sdg],$jmlLn,$jmlAsean]")
         }
         $hal++
         if ($hal % 10 -eq 0) { Write-Output "  ${label}: $($baris.Count) / $total" | Out-Host }
