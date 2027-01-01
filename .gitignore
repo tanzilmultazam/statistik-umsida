@@ -1,2 +1,5 @@
 konfigurasi/kunci-api.txt
 data/*.tmp
+# Hanya untuk akun @umsida.ac.id; dikirim ke Firestore, tidak ke repo publik
+data/jurnal.js
+data/edisi.js

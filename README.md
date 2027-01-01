@@ -16,6 +16,8 @@ Jalankan `perbarui-data.cmd` (Windows) atau `pwsh skrip/perbarui-data.ps1` (Linu
 
 Berkas yang sama juga memeriksa situs semua jurnal (`skrip/cek-kesiapan.ps1`, sekitar 20-30 menit, tiga jurnal sekaligus agar tidak membebani server). Untuk memeriksa ulang satu jurnal sebagai uji, jalankan skrip itu dengan `-Hanya JEES`; hasilnya ditulis ke berkas terpisah dan tidak mengubah data situs. Jurnal yang gagal dibuka memakai hasil pemeriksaan sebelumnya. Kelengkapan PDF hanya diperiksa bila `pdftotext` terpasang, seperti di GitHub Actions; di komputer lain hasil sebelumnya dipakai.
 
+Terakhir, `skrip/cek-edisi.ps1` menyusun statistik tiga edisi terakhir tiap jurnal (asal penulis, metadata Crossref, Crossmark, artikel karya editor) ke `data/edisi.js`. Skrip ini memakai daftar terbitan dari hasil pemeriksaan situs. Dengan `-Hanya JEES`, hanya jurnal itu yang diganti.
+
 Satu pembaruan memakai sekitar 340 panggilan API. Tanpa kunci, kuota gratis OpenAlex sekitar 1.000 panggilan per hari dan dibagi bersama seluruh jaringan kampus. Kunci gratis memberi kuota 10 kali lipat: buat di <https://openalex.org/settings/api-key>, lalu simpan di `konfigurasi/kunci-api.txt`. Berkas itu tidak ikut terunggah ke GitHub.
 
 ## Menerbitkan di GitHub Pages
@@ -25,6 +27,10 @@ Satu pembaruan memakai sekitar 340 panggilan API. Tanpa kunci, kuota gratis Open
 3. Buka **Settings > Secrets and variables > Actions**, tambahkan secret bernama `OPEN_ALEX` berisi kunci API OpenAlex. Ini diperlukan karena kuota tanpa kunci di server GitHub dipakai bersama pengguna lain.
 
 Situs terbit setiap ada perubahan. Data diperbarui otomatis setiap tanggal 2, atau kapan saja lewat **Actions > Situs statistik > Run workflow**.
+
+## Login @umsida.ac.id
+
+Menu **Jurnal terbitan** hanya terbuka untuk akun Google @umsida.ac.id. Datanya (`data/jurnal.js` dan `data/edisi.js`) disimpan di Firestore dan tidak ikut ke repo publik. Cara menyiapkannya ada di [PANDUAN-LOGIN.md](PANDUAN-LOGIN.md). Di komputer pengelola, `index.html` membaca data langsung dari folder `data/` tanpa login.
 
 ## Mengubah daftar jurnal
 
@@ -43,5 +49,11 @@ Situs terbit setiap ada perubahan. Data diperbarui otomatis setiap tanggal 2, at
 | `konfigurasi/` | Daftar jurnal dan kunci API |
 | `skrip/perbarui-data.ps1` | Pengambil data OpenAlex |
 | `skrip/cek-kesiapan.ps1` | Pemeriksa situs jurnal, Crossref, DOAJ, dan Portal ISSN |
+| `skrip/cek-edisi.ps1` | Statistik tiga edisi terakhir: OAI-PMH situs jurnal, Crossref, OpenAlex, dan ROR |
+| `aset/edisi.js` | Kartu edisi, editor, dan mitra bestari pada halaman jurnal |
+| `aset/masuk.js`, `aset/firebase.js` | Login Google dan pengenal proyek Firebase |
+| `konfigurasi/firestore.rules` | Aturan yang membatasi pembaca ke @umsida.ac.id |
+| `skrip/firebase.ps1` | Pengirim data terkunci ke Firestore (PowerShell 7) |
+| `skrip/ringkas-jurnal.ps1` | Ringkasan publik untuk halaman Kesiapan jurnal |
 | `aset/kesiapan.js` | Aturan penilaian kesiapan akreditasi dan Scopus |
 | `.github/workflows/situs.yml` | Penerbitan dan pembaruan otomatis |
