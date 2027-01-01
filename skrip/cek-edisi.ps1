@@ -227,10 +227,16 @@ $pekerja = {
         $ps = @($org.Values); $ln = @($ps | Where-Object { $_.neg -and $_.neg -ne 'ID' })
         $lemNama = @{}; foreach ($p in $ps) { if ($p.kl) { $lemNama[$p.kl] = $p.lem } }
         $lem = & $hitung @($ps | ForEach-Object { $_.kl })
-        $mt = [ordered]@{ doi = 0; abstrak = 0; rujukan = 0; lisensi = 0; orcid = 0; afiliasi = 0; dana = 0; crossmark = 0 }; $tanpa = New-Object Collections.Generic.List[string]
+        $mt = [ordered]@{ doi = 0; abstrak = 0; rujukan = 0; lisensi = 0; orcid = 0; afiliasi = 0; dana = 0; crossmark = 0 }; $daftarArt = New-Object Collections.Generic.List[object]
         foreach ($a in $as) {
             $w = $null; if ($a.doi) { $w = $cr[$a.doi] }
-            if (-not $w) { $tanpa.Add($a.id); continue }
+            # Kekurangan per artikel. k = belum ada di Crossref, s = belum ada di situs jurnal.
+            # Kode: d DOI, a abstrak, r rujukan, l lisensi, o ORCID, f afiliasi, c Crossmark.
+            $ks = ''; if (-not $a.doi) { $ks += 'd' }; if (-not @($a.pen | Where-Object { $_.orcid }).Count) { $ks += 'o' }; if (-not $a.pen.Count -or @($a.pen | Where-Object { -not $_.af }).Count) { $ks += 'f' }
+            $baris = [ordered]@{ i = $a.id; t = [string]$a.judul; d = [string]$a.doi; k = 'd'; s = $ks }; $daftarArt.Add($baris)
+            if (-not $w) { continue }
+            $kk = ''; if (-not $w.abstract) { $kk += 'a' }; if (-not [int]$w.'references-count') { $kk += 'r' }; if (-not $w.license) { $kk += 'l' }; if (-not @($w.author | Where-Object { $_.ORCID }).Count) { $kk += 'o' }
+            if (-not @($w.author | Where-Object { @($_.affiliation | Where-Object { $_ }).Count }).Count) { $kk += 'f' }; if (-not $w.'update-policy') { $kk += 'c' }; $baris.k = $kk
             $mt.doi++; if ($w.abstract) { $mt.abstrak++ }; if ([int]$w.'references-count') { $mt.rujukan++ }; if ($w.license) { $mt.lisensi++ }
             if (@($w.author | Where-Object { $_.ORCID }).Count) { $mt.orcid++ }; if (@($w.author | Where-Object { @($_.affiliation | Where-Object { $_ }).Count }).Count) { $mt.afiliasi++ }
             if (@($w.funder | Where-Object { $_ }).Count) { $mt.dana++ }; if ($w.'update-policy') { $mt.crossmark++ }
@@ -238,7 +244,7 @@ $pekerja = {
         $ojs = [ordered]@{ afiliasi = @($as | Where-Object { $_.pen.Count -and -not @($_.pen | Where-Object { -not $_.af }).Count }).Count; orcid = @($as | Where-Object { @($_.pen | Where-Object { $_.orcid }).Count }).Count }
         $o.edisi += [ordered]@{ i = $e.i; j = $e.j; th = $e.th; bln = $e.bln; tgl = $e.tgl; n = $as.Count; penulis = $ps.Count; internal = @($ps | Where-Object { $_.internal }).Count; kenal = @($ps | Where-Object { $_.neg }).Count
             ln = $ln.Count; asean = @($ln | Where-Object { $asean -contains $_.neg }).Count; lembaga = $lem.Count; inst = @($lem | Select-Object -First 15 | ForEach-Object { , @($lemNama[$_[0]], $_[1]) })
-            provinsi = (& $hitung @($ps | Where-Object { $_.neg -eq 'ID' } | ForEach-Object { $_.prov })); idn = @($ps | Where-Object { $_.neg -eq 'ID' }).Count; negara = (& $hitung @($ps | ForEach-Object { $_.neg })); meta = $mt; tanpaDoi = @($tanpa | Select-Object -First 10); ojs = $ojs; crGagal = $crGagal; oaGagal = $oaGagal }
+            provinsi = (& $hitung @($ps | Where-Object { $_.neg -eq 'ID' } | ForEach-Object { $_.prov })); idn = @($ps | Where-Object { $_.neg -eq 'ID' }).Count; negara = (& $hitung @($ps | ForEach-Object { $_.neg })); meta = $mt; art = @($daftarArt | Sort-Object { [int]$_.i }); ojs = $ojs; crGagal = $crGagal; oaGagal = $oaGagal }
     }
     $o.tanpaRekaman = $tanpaRekaman
 
