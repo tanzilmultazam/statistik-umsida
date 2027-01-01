@@ -8,14 +8,31 @@ window.buatKesiapan = ({ el, angka, batang, tabel, saringan, ganti, ekor, muat, 
     i: 'Kepemilikan dan pengelolaan', j: 'Kriteria kepengarangan', k: 'Pelanggaran riset', l: 'Diskusi pascapublikasi', m: 'Koreksi dan retraksi',
     n: 'Pengarsipan elektronik', o: 'Konflik kepentingan', p: 'Kebijakan plagiasi',
   };
-  const BULAN = ['', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+  const GALLEY = { sirahan: 'sirahan jurnal', lisensi: 'lisensi', hakcipta: 'hak cipta', riwayat: 'riwayat naskah', doi: 'DOI', ai: 'pernyataan penggunaan AI', kontribusi: 'kontribusi penulis', dana: 'pendanaan', konflik: 'konflik kepentingan' };
+  const BULAN =['', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
   const larik = (x) => (x == null ? [] : Array.isArray(x) ? x : [x]);
   // Kutipan dipotong di batas kata; '|' adalah pemisah blok dari perayap.
   const petik = (q) => `“…${q.replace(/^\S*\s/, '').replace(/\s\S*$/, '').replace(/\s*\|\s*/g, ' · ')}…”`;
   const bagi = (a, b) => (b ? a / b : null);
 
-  // f: fakta satu jurnal; k: entri katalog; oa: baris OpenAlex (boleh kosong); kini: tahun pemeriksaan
-  function nilai(f, k, oa, d, kini) {
+  const FREK = { Annual: 1, Semiannual: 2, 'Three times a year': 3, Quarterly: 4, Bimonthly: 6, Monthly: 12 };
+  const inti = (x) => (x || '').toLowerCase().replace(/\([^)]*\)/g, ' ').replace(/&/g, ' dan ').replace(/\b(and|jurnal|journal|the)\b/g, (m) => (m === 'and' ? 'dan' : ' ')).replace(/[^a-z0-9]+/g, ' ').trim();
+  const kata = (x) => new Set((x || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').split(' ').filter((w) => w.length > 2 && !['and', 'dan', 'the', 'jurnal', 'journal', 'online'].includes(w)));
+  // Nama dianggap sama bila intinya sama, atau salah satunya memuat seluruh kata yang lain (beda singkatan atau subjudul).
+  const serupa = (a, b) => { if (inti(a) && inti(a) === inti(b)) return 2; const A = kata(a), B = kata(b); if (!A.size || !B.size) return 0; const s = [...A].filter((w) => B.has(w)).length; return s === A.size && s === B.size ? 2 : s === Math.min(A.size, B.size) ? 1 : 0; };
+  const SAINTEK = /teknik|teknologi|elektro|agro|kesehatan|bidan|laborator|kedokteran|sipil|infrastruktur|sains/i;
+  const tglId = (x) => new Date(x).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+  // Tanggal akhir akreditasi: kolom akhir_akreditasi di katalog, atau tanggal terakhir pada teks masa berlaku di situs.
+  function akhirBerlaku(k, teks) {
+    if (k.akhir_akreditasi) return k.akhir_akreditasi;
+    const m = [...(teks || '').matchAll(/(\d{1,2})[\s/-]+([a-z]{3,9})[\s/-]+(20\d{2})/gi)].pop();
+    const b = m && { jan: 1, feb: 2, mar: 3, apr: 4, mei: 5, may: 5, jun: 6, jul: 7, agu: 8, aug: 8, sep: 9, okt: 10, oct: 10, nov: 11, des: 12, dec: 12 }[m[2].slice(0, 3).toLowerCase()];
+    return b && /(sampai|hingga|until|through|berakhir|s\.?d\.?)/i.test(teks) ? `${m[3]}-${String(b).padStart(2, '0')}-${m[1].padStart(2, '0')}` : null;
+  }
+
+  // f: fakta satu jurnal; k: entri katalog; oa: baris OpenAlex (boleh kosong); portal: data Portal ISSN; waktu: saat pemeriksaan
+  function nilai(f, k, oa, portal, waktu) {
+    const kini = +waktu.slice(0, 4);
     const P = [], S = [], U = [], T = [];
     const lama = (x) => (f.laman?.[x] ? `${f.basis}/${f.laman[x].u}` : null);
     const halaman = (p) => (p ? `${f.basis}/${p}` : f.basis);
@@ -26,7 +43,11 @@ window.buatKesiapan = ({ el, angka, batang, tabel, saringan, ganti, ekor, muat, 
     const issn = larik(f.issn), cocok = issn.filter((i) => i.st === 'cocok'), salah = issn.filter((i) => i.st === 'jurnal-lain' || i.st === 'tidak-sah');
     const tahun = [kini - 3, kini - 2, kini - 1];
     const perTahun = tahun.map((y) => terbit.filter((t) => t.th === y));
-    const tigaTahun = perTahun.flat();
+    // Juknis menghitung tiga tahun mundur dari tanggal pengajuan; di sini dari tanggal pemeriksaan.
+    const mundur = (n) => `${+waktu.slice(0, 4) - n}${waktu.slice(4, 10)}`;
+    const saat = (t) => t.tgl || `${t.th}-${String(t.bln || 12).padStart(2, '0')}-28`;
+    const jendela = [3, 2, 1].map((n) => terbit.filter((t) => saat(t) >= mundur(n) && saat(t) < (n === 1 ? waktu.slice(0, 10) + '~' : mundur(n - 1))));
+    const tigaTahun = jendela.flat();
     const minTerbit = Math.min(...perTahun.map((x) => x.length));
     const kurang5 = tigaTahun.filter((t) => t.n < 5);
     const ed = f.editor, mb = f.mitra, nNeg = (x) => larik(x?.negara).length, nIns = (x) => larik(x?.inst).length;
@@ -42,19 +63,28 @@ window.buatKesiapan = ({ el, angka, batang, tabel, saringan, ganti, ekor, muat, 
     const lambat = bertanggal.filter((t) => t.tgl.slice(0, 7) > `${t.th}-${String(t.bln || 12).padStart(2, '0')}`);
     const tepat = bertanggal.length ? 1 - lambat.length / bertanggal.length : null;
     const akre = /^Sinta/.test(k.akreditasi);
+    // Catatan Portal ISSN untuk ISSN yang dipakai jurnal ini; versi daring didahulukan.
+    const catat = [...new Set([...cocok, ...issn.filter((i) => i.st === 'lain')].map((i) => i.n).concat(baca.map((s) => s.issn).filter(Boolean)))].filter((n) => portal[n]).map((n) => ({ n, ...portal[n], sama: Math.max(serupa(portal[n].nama, k.nama), serupa(portal[n].nama, f.judul)) }));
+    const reg = catat.sort((a, b) => b.sama - a.sama || (b.media === 'Online') - (a.media === 'Online'))[0];
+    const terdaftar = cocok.length || (reg && reg.sama && issn.some((i) => i.n === reg.n));
+    const frek = reg && FREK[reg.frek], beda = frek ? tahun.filter((y, i) => perTahun[i].length !== frek) : [];
+    const akhirAk = akre ? akhirBerlaku(k, f.masaBerlaku) : null, batasUlang = akhirAk && new Date(Date.UTC(+akhirAk.slice(0, 4), +akhirAk.slice(5, 7) - 7, +akhirAk.slice(8, 10))).toISOString().slice(0, 10);
 
     // ---- Prasyarat akreditasi (Tahap 1 dan 2.1) ----
-    cek(P, 'issn', 'e-ISSN valid dan konsisten', salah.length ? 'tidak' : cocok.length ? 'ya' : 'manual',
-      salah.length ? `Situs memuat ${salah.map((i) => `${i.n} (${i.p ? 'milik ' + i.p : 'angka kontrol tidak sah'})`).join(', ')}.` : cocok.length ? `ISSN ${cocok.map((i) => i.n).join(', ')} tercantum di situs.` : issn.length ? `Situs mencantumkan ${issn.map((i) => i.n).join(', ')}; kepemilikannya belum dapat dicocokkan otomatis.` : 'Tidak ada ISSN yang terbaca di situs.',
+    cek(P, 'issn', 'e-ISSN valid dan konsisten', salah.length ? 'tidak' : terdaftar ? 'ya' : 'manual',
+      !salah.length && !cocok.length && terdaftar ? `ISSN ${reg.n} tercantum di situs dan terdaftar di Portal ISSN atas nama ${reg.nama}.` : salah.length ? `Situs memuat ${salah.map((i) => `${i.n} (${i.p ? 'milik ' + i.p : 'angka kontrol tidak sah'})`).join(', ')}.` : cocok.length ? `ISSN ${cocok.map((i) => i.n).join(', ')} tercantum di situs.` : issn.length ? `Situs mencantumkan ${issn.map((i) => i.n).join(', ')}; kepemilikannya belum dapat dicocokkan otomatis.` : 'Tidak ada ISSN yang terbaca di situs.',
       salah.length ? 'Ganti ISSN yang salah di seluruh situs, lalu cocokkan nama jurnal dan penerbit dengan Portal ISSN.' : 'Pastikan e-ISSN tercantum dan sama dengan data Portal ISSN.', salah.length ? halaman(salah[0].l) : f.basis);
-    cek(P, 'tigatahun', 'Terbit 3 tahun berturut-turut', !terbit.length ? 'tidak' : perTahun.every((x) => x.length) ? 'ya' : 'tidak',
-      `Terbitan ${tahun.map((y, i) => `${y}: ${perTahun[i].length}`).join(', ')}.`, 'Tunggu sampai ada terbitan pada tiga tahun berturut-turut; isi tahun yang kosong tidak dapat disusulkan.', `${f.basis}/issue/archive`);
-    cek(P, 'frekuensi', 'Minimal 2 terbitan per tahun, 5 artikel per terbitan', !tigaTahun.length ? 'tidak' : minTerbit >= 2 && !kurang5.length ? 'ya' : 'tidak',
-      !tigaTahun.length ? 'Belum ada terbitan dalam tiga tahun terakhir.' : [`Terbitan paling sedikit ${minTerbit} per tahun`, kurang5.length ? `${kurang5.length} nomor memuat kurang dari 5 artikel: ${kurang5.slice(0, 4).map((t) => `${t.j} (${t.n})`).join('; ')}` : 'semua nomor memuat sedikitnya 5 artikel'].join('; ') + '.',
-      'Jaga minimal dua nomor setahun dengan sedikitnya lima artikel. Artikel tidak boleh disisipkan ke nomor yang sudah terbit.', kurang5.length ? `${f.basis}/issue/view/${kurang5[0].i}` : `${f.basis}/issue/archive`);
+    const asing = reg?.penerbit && !/muhammadiyah (university of )?sidoarjo|umsida/i.test(reg.penerbit);
+    cek(P, 'issnnama', 'Nama dan penerbit sama dengan Portal ISSN', !reg ? 'manual' : asing || !reg.sama ? 'tidak' : reg.sama === 1 ? 'sebagian' : 'ya',
+      !reg ? 'Catatan ISSN jurnal ini tidak terbaca di Portal ISSN.' : `Portal ISSN mencatat ${reg.n} sebagai “${reg.nama.replace(/[.\s]+$/, '')}”${reg.penerbit ? `, penerbit ${reg.penerbit}` : ', tanpa keterangan penerbit pada data terbukanya'}. Katalog: “${k.nama}”.`, 'Samakan nama jurnal dan penerbit di situs dengan data ISSN, atau ajukan perubahan data ke ISSN BRIN.', reg && `https://portal.issn.org/resource/ISSN/${reg.n}`);
+    cek(P, 'tigatahun', 'Terbit 3 tahun berturut-turut', jendela.every((x) => x.length) ? 'ya' : 'tidak',
+      `Dihitung mundur dari ${tglId(waktu.slice(0, 10))}: ${jendela.map((x, i) => `${['tahun ketiga', 'tahun kedua', 'setahun terakhir'][i]} ${x.length} nomor`).join(', ')}.`, 'Tunggu sampai ada terbitan pada tiga tahun berturut-turut; isi tahun yang kosong tidak dapat disusulkan.', `${f.basis}/issue/archive`);
+    cek(P, 'frekuensi', 'Minimal 2 terbitan per tahun, 5 artikel per terbitan', !tigaTahun.length || minTerbit < 2 || kurang5.length ? 'tidak' : beda.length ? 'sebagian' : 'ya',
+      !tigaTahun.length ? 'Belum ada terbitan dalam tiga tahun terakhir.' : [`Jumlah nomor ${tahun.map((y, i) => `${y}: ${perTahun[i].length}`).join(', ')}`, beda.length ? `data ISSN mencatat ${frek} kali setahun` : '', kurang5.length ? `${kurang5.length} nomor memuat kurang dari 5 artikel: ${kurang5.slice(0, 4).map((t) => `${t.j} (${t.n})`).join('; ')}` : 'semua nomor memuat sedikitnya 5 artikel'].filter(Boolean).join('; ') + '.',
+      'Jaga minimal dua nomor setahun dengan sedikitnya lima artikel, dan samakan frekuensinya dengan data ISSN. Artikel tidak boleh disisipkan ke nomor yang sudah terbit.', kurang5.length ? `${f.basis}/issue/view/${kurang5[0].i}` : `${f.basis}/issue/archive`);
     const dua = nIns(ed) >= 2, empat = nIns(mb) >= 4;
-    cek(P, 'dewan', 'Editor dari 2 afiliasi dan mitra bestari dari 4 afiliasi', !mb ? 'tidak' : !ed ? 'manual' : dua && empat ? 'ya' : mb.kata < 20 ? 'tidak' : 'sebagian',
-      `Editor: ${ed ? nIns(ed) + ' afiliasi terbaca' : 'halaman tidak terbaca'}. Mitra bestari: ${mb ? nIns(mb) + ' afiliasi terbaca' : 'halaman terpisah tidak ditemukan'}.`,
+    cek(P, 'dewan', 'Afiliasi editor dan mitra bestari cukup beragam', !mb ? 'tidak' : !ed ? 'manual' : dua && empat ? 'ya' : mb.kata < 20 ? 'tidak' : 'sebagian',
+      `Editor: ${ed ? nIns(ed) + ' afiliasi terbaca' : 'halaman tidak terbaca'}. Mitra bestari: ${mb ? nIns(mb) + ' afiliasi terbaca' : 'halaman terpisah tidak ditemukan'}. Juknis tidak menyebut angka; patokan di sini 2 afiliasi editor dan 4 afiliasi mitra bestari, batas agar B.3 dan B.1 tidak bernilai 0.`,
       'Sediakan halaman editor dan halaman mitra bestari yang terpisah, lengkap dengan afiliasi dan negara.', mb ? halaman(mb.u) : ed ? halaman(ed.u) : f.basis);
     cek(P, 'etika', 'Etika publikasi mengacu COPE', f.laman?.etika ? (f.etikaCope ? 'ya' : 'sebagian') : 'tidak',
       f.laman?.etika ? (f.etikaCope ? 'Halaman etika tersedia dan menyebut COPE.' : 'Halaman etika tersedia, tetapi tidak menyebut COPE.') : 'Halaman etika publikasi tidak ditemukan dari beranda.', 'Cantumkan kebijakan etika publikasi yang mengacu pada COPE dan tautkan dari beranda.', lama('etika'));
@@ -63,29 +93,64 @@ window.buatKesiapan = ({ el, angka, batang, tabel, saringan, ganti, ekor, muat, 
       !baca.length ? (sampel.length ? 'Halaman artikel contoh tidak dapat dibuka.' : 'Belum ada artikel yang dapat diperiksa.') : [`Dari ${baca.length} artikel contoh, ${doi.length} punya DOI`, doiMati.length ? `${doiMati.length} DOI tidak aktif (mis. ${doiMati[0].doi})` : doi.length ? 'tidak ada DOI mati' : '', pdfUji ? (pdfUji.pk ? 'PDF contoh terbuka' : 'PDF contoh gagal dibuka') : tanpaPdf.length < baca.length ? 'PDF contoh belum teruji karena server tidak menjawab' : '', tanpaPdf.length ? `${tanpaPdf.length} artikel tanpa PDF` : ''].filter(Boolean).join('; ') + '.',
       'Daftarkan DOI semua artikel ke Crossref dan pastikan setiap artikel memiliki PDF yang terbuka.', doiMati.length ? `${f.basis}/article/view/${doiMati[0].a}` : baca[0] && `${f.basis}/article/view/${baca[0].a}`);
     if (akre) cek(P, 'masa', 'Peringkat dan masa berlaku akreditasi tercantum', f.masaBerlaku ? 'ya' : f.sertifikat ? 'sebagian' : 'tidak', !f.masaBerlaku && f.sertifikat ? 'Beranda memajang gambar sertifikat; nomor SK dan masa berlakunya tidak tertulis sebagai teks.' : f.masaBerlaku ? `Terbaca di situs: “${f.masaBerlaku}”` : `Katalog mencatat ${k.akreditasi}, tetapi nomor SK atau masa berlakunya tidak terbaca sebagai teks.`, 'Tulis peringkat, nomor dan tanggal SK, serta tanggal akhir masa berlaku sebagai teks di laman jurnal (Permendiktisaintek 9/2026 Pasal 10).', f.basis);
-    cek(P, 'akun', 'Akun editor untuk asesor', 'manual', 'Tidak dapat diperiksa dari luar.', 'Siapkan nama pengguna dan kata sandi dengan peran editor, lalu uji masuk sebelum mengajukan.');
+    if (akre) cek(P, 'ulang', 'Waktu pengajuan akreditasi ulang', !akhirAk ? 'manual' : waktu.slice(0, 10) <= batasUlang ? 'ya' : 'tidak',
+      !akhirAk ? 'Tanggal akhir masa berlaku tidak terbaca di situs, jadi batas pengajuan belum dapat dihitung.' : `Masa berlaku berakhir ${tglId(akhirAk)}; batas mengajukan ${tglId(batasUlang)}.`, akhirAk ? 'Batas enam bulan sudah lewat. Sesudah masa berlaku habis, jurnal berstatus tidak terakreditasi sampai ada penetapan baru.' : 'Ajukan paling lambat enam bulan sebelum masa berlaku habis, sesudah sedikitnya tiga nomor baru terbit sejak penilaian terakhir.', f.basis);
+    cek(P, 'akun','Akun editor untuk asesor', 'manual', 'Tidak dapat diperiksa dari luar.', 'Siapkan nama pengguna dan kata sandi dengan peran editor, lalu uji masuk sebelum mengajukan.');
 
     // ---- Perkiraan unsur tata kelola dan mutu yang dapat dihitung ----
     const unsur = (kode, nama, v, maks, bukti, url) => U.push({ kode, nama, v, maks, bukti, url });
     if (mb) unsur('B.1', 'Keberagaman mitra bestari', (nNeg(mb) >= 5 ? 6 : (nNeg(mb) >= 3 && nIns(mb) >= 6) || nIns(mb) >= 8 ? 4 : nIns(mb) >= 6 ? 2 : nIns(mb) >= 4 ? 1 : 0), 6, `${nNeg(mb)} negara, ${nIns(mb)} institusi terbaca. Nilai tertinggi yang mungkin; bukti telaah dan jumlah penelaah per naskah hanya terlihat di OJS.`, halaman(mb.u));
-    if (ed) unsur('B.3', 'Keberagaman dewan editor', (nNeg(ed) >= 5 ? 5 : nNeg(ed) >= 2 || nIns(ed) >= 6 ? 3 : nIns(ed) >= 4 ? 2 : nIns(ed) >= 2 ? 1 : 0), 5, `${nNeg(ed)} negara, ${nIns(ed)} institusi terbaca. Nilai tertinggi yang mungkin; rekam jejak dan keaktifan dinilai asesor.`, halaman(ed.u));
+    const hi = f.hindeks, hMin = SAINTEK.test(k.bidang) ? 5 : 3;
+    if (ed) unsur('B.3', 'Keberagaman dewan editor', (nNeg(ed) >= 5 ? 5 : nNeg(ed) >= 2 || nIns(ed) >= 6 ? 3 : nIns(ed) >= 4 ? 2 : nIns(ed) >= 2 ? 1 : 0), 5, `${nNeg(ed)} negara, ${nIns(ed)} institusi terbaca. Nilai tertinggi yang mungkin; rekam jejak dan keaktifan dinilai asesor. ${hi?.n ? `h-indeks: ${hi[hMin === 5 ? 'h5' : 'h3']} dari ${hi.n} orang yang ber-ORCID di halaman ini mencapai batas anggota ${hMin} (ketua ${hMin + (hMin === 5 ? 2 : 1)}) menurut OpenAlex, yang biasanya lebih tinggi daripada Scopus.` : `h-indeks belum dapat dicek karena ORCID editor tidak tercantum; batasnya ketua ${hMin + (hMin === 5 ? 2 : 1)}, anggota ${hMin}.`}`, halaman(ed.u));
     if (baris.length) unsur('B.4', 'Keberagaman penulis', negP >= 5 ? 6 : negP >= 2 || insP >= 8 ? 4 : insP >= 4 ? 2 : insP >= 2 ? 1 : 0, 6, `${negP} negara, ${insP} institusi dalam tiga tahun (OpenAlex). Asesor melihatnya per nomor, jadi ini nilai tertinggi yang mungkin.`);
     unsur('B.5', 'Pengelolaan daring', f.ojs ? 1 : 0, 1, f.ojs ? `Memakai OJS ${f.ojs}.` : 'Sistem jurnal tidak dikenali.', f.basis);
-    const tl = f.telaah || {}, nT = [tl.tipe, tl.jumlah, tl.waktu, tl.kriteria, tl.keputusan, tl.similaritas].filter(Boolean).length;
-    const kurangT = [[tl.tipe, 'tipe telaah'], [tl.jumlah, 'jumlah penelaah'], [tl.waktu, 'batas waktu'], [tl.kriteria, 'kriteria'], [tl.keputusan, 'keputusan editorial'], [tl.similaritas, 'pemeriksaan kemiripan']].filter((x) => !x[0]).map((x) => x[1]);
-    unsur('C.1', 'Kebijakan penelaahan', !tl.tipe && nT < 3 ? 0 : nT === 6 ? 2 : 1, 2, kurangT.length ? `Belum terbaca: ${kurangT.join(', ')}.` : 'Semua komponen terbaca.', lama('telaah'));
+    const tl = f.telaah || {}, komponen = [[tl.tipe, 'tipe telaah'], [tl.tahapan, 'tahapan proses'], [tl.kriteria, 'kriteria'], [tl.kualifikasi, 'kualifikasi mitra bestari'], [tl.jumlah, 'jumlah mitra bestari'], [tl.waktu, 'batas waktu'], [tl.similaritas, 'pemeriksaan kemiripan'], [tl.keputusan, 'keputusan editorial']];
+    const kurangT = komponen.filter((x) => !x[0]).map((x) => x[1]), nT = 8 - kurangT.length;
+    unsur('C.1', 'Kebijakan penelaahan', !tl.tipe && nT < 3 ? 0 : nT === 8 ? 2 : 1, 2, `${nT} dari 8 komponen terbaca${kurangT.length ? '; belum terbaca: ' + kurangT.join(', ') : ''}.`, lama('telaah'));
     const pn = f.panduan || {};
     unsur('C.2', 'Petunjuk penulisan', pn.kata < 250 ? 0 : pn.templat ? 1 : 0.5, 1, `${bulat(pn.kata || 0)} kata${pn.gaya ? '' : ', gaya rujukan tidak terbaca'}, ${pn.templat ? 'templat tersedia' : 'templat tidak ditemukan'}.`, lama('panduan'));
     const ai = f.ai || {}, kurangAi = [[ai.penulis, 'pengungkapan oleh penulis'], [ai.editor, 'pengungkapan oleh editor'], [ai.mitra, 'larangan bagi mitra bestari']].filter((x) => !x[0]).map((x) => x[1]);
     unsur('C.3', 'Kebijakan kecerdasan artifisial', !f.laman?.ai ? 0 : kurangAi.length ? 0.5 : 1, 1, !f.laman?.ai ? 'Halaman kebijakan AI tidak ditemukan.' : kurangAi.length ? `Belum terbaca: ${kurangAi.join(', ')}.` : 'Mengatur penulis, editor, dan mitra bestari.', lama('ai'));
-    const kl = Object.keys(KLAUSUL).map((x) => ({ x, ...(f.cope?.[x] || { c: 0 }) })), adaK = kl.filter((x) => x.c).length, pK = adaK / 16;
-    unsur('C.4', 'Kelengkapan 16 klausul COPE', pK === 1 ? 3 : pK >= 0.75 ? 2 : pK >= 0.5 ? 1 : 0, 3, `${adaK} dari 16 klausul ditemukan${adaK < 16 ? '; belum ada: ' + kl.filter((x) => !x.c).map((x) => KLAUSUL[x.x].toLowerCase()).join(', ') : ''}.`);
-    if (tepat != null) unsur('D.1', 'Ketepatan jadwal', tepat === 1 ? 2 : tepat > 0.75 ? 1.5 : tepat > 0.25 ? 1 : 0.5, 2, lambat.length ? `${lambat.length} dari ${bertanggal.length} nomor terbit setelah bulan yang tertera, mis. ${lambat[0].j} (terbit ${lambat[0].tgl}).` : `${bertanggal.length} nomor terbit sesuai periode.`, lambat.length ? `${f.basis}/issue/view/${lambat[0].i}` : `${f.basis}/issue/archive`);
-    if (sitasi != null) unsur('E.1', 'Sitasi tiga tahun terakhir', sitasi > 75 ? 6 : sitasi >= 31 ? 4 : sitasi >= 11 ? 3 : sitasi >= 5 ? 2 : sitasi >= 1 ? 1 : 0, 6, `${bulat(sitasi)} sitasi menurut OpenAlex, memakai ambang basis data DOI.`);
+    // Klausul ISSN dan kontak baru lengkap bila ada tautan ke basis data ISSN dan alamat fisik.
+    const kl = Object.keys(KLAUSUL).map((x) => { const c = { x, ...(f.cope?.[x] || { c: 0 }) }; c.kurang = c.c && x === 'a' && f.issnTaut === false ? 'tanpa tautan ke basis data ISSN' : c.c && x === 'f' && f.alamat === false ? 'tanpa alamat fisik' : ''; return c; });
+    const penuh = kl.filter((x) => x.c && !x.kurang), pK = penuh.length / 16;
+    unsur('C.4', 'Kelengkapan 16 klausul COPE', pK === 1 ? 3 : pK >= 0.75 ? 2 : pK >= 0.5 ? 1 : 0, 3, `${penuh.length} dari 16 klausul terpenuhi${pK < 1 ? '; kurang: ' + kl.filter((x) => !penuh.includes(x)).map((x) => KLAUSUL[x.x].replace(/^(?!ISSN)./, (h) => h.toLowerCase()) + (x.kurang ? ` (${x.kurang})` : '')).join(', ') : ''}.`);
+    const cr = f.crossref;
+    if (tepat != null) unsur('D.1', 'Jadwal penerbitan', tepat === 1 && f.prapub ? 2 : tepat > 0.75 ? 1.5 : tepat > 0.25 ? 1 : 0.5, 2, `${f.prapub ? `Ada prapublikasi (${f.prapub}).` : 'Label Article in Press atau Issue in Progress tidak ditemukan, padahal nilai 2 mensyaratkannya.'} ${cr?.nSisip ? `${cr.nSisip} artikel terindikasi disisipkan; bila terbukti, nilainya 0. ` : ''}` + (lambat.length ? `${lambat.length} dari ${bertanggal.length} nomor terbit setelah bulan yang tertera, mis. ${lambat[0].j} (terbit ${lambat[0].tgl}).` : `${bertanggal.length} nomor terbit sesuai periode.`), lambat.length ? `${f.basis}/issue/view/${lambat[0].i}` : `${f.basis}/issue/archive`);
+    // ---- D.2: penomoran ----
+    if (tigaTahun.length) {
+      const masalahNo = [], romawi = tigaTahun.filter((t) => /^[ivxlc]+$/i.test(t.v || '') || /^[ivxlc]+$/i.test(t.no || '')), tanpa = tigaTahun.filter((t) => !t.v || !t.no);
+      const perThn = tahun.map((y, i) => [...new Set(perTahun[i].map((t) => +t.v).filter(Boolean))]);
+      // Satu volume boleh melintasi dua tahun, asalkan volume tertingginya naik satu tiap tahun.
+      const loncat = perThn.some((v, i) => v.length > 2 || (i && v.length && perThn[i - 1].length && Math.max(...v) !== Math.max(...perThn[i - 1]) + 1));
+      const pasang = tigaTahun.filter((t) => t.v && t.no).map((t) => `${t.v}|${t.no}`), ganda = pasang.filter((x, i) => pasang.indexOf(x) !== i);
+      const halSalah = Object.entries(cr?.hal || {}).filter(([v, h]) => h.min > 1 && tigaTahun.some((t) => t.v === v && t.no === '1' && h.n >= t.n));
+      if (romawi.length) masalahNo.push(`angka Romawi dipakai pada ${romawi[0].j}`);
+      if (tanpa.length) masalahNo.push(`volume atau nomor tidak terbaca pada ${tanpa.length} terbitan, mis. ${tanpa[0].j || '(tanpa judul)'}`);
+      if (loncat) masalahNo.push(`volume tidak naik satu setiap tahun (${tahun.map((y, i) => `${y}: ${perThn[i].join(' dan ') || '–'}`).join(', ')})`);
+      if (ganda.length) masalahNo.push(`volume dan nomor yang sama dipakai dua kali (${ganda[0].replace('|', ' nomor ')})`);
+      if (halSalah.length) masalahNo.push(`halaman volume ${halSalah.map((x) => x[0]).join(', ')} tidak mulai dari 1`);
+      unsur('D.2', 'Sistem penomoran', masalahNo.length > 1 ? 0 : masalahNo.length ? 0.5 : 1, 1, masalahNo.length ? masalahNo.join('; ').replace(/^./, (h) => h.toUpperCase()) + '.' : 'Volume dan nomor berurutan, memakai angka Arab.', `${f.basis}/issue/archive`);
+    }
+    if (sitasi != null) unsur('E.1', 'Sitasi tiga tahun terakhir', sitasi > 75 ? 6 : sitasi >= 31 ? 4 : sitasi >= 11 ? 3 : sitasi >= 5 ? 2 : 1, 6, `${bulat(sitasi)} sitasi menurut OpenAlex, memakai ambang basis data DOI.`);
     unsur('E.2', 'Indeksasi', f.doaj ? 3 : 1, 6, f.doaj ? 'Terdaftar di DOAJ. Nilai 4–6 memerlukan pengindeks bereputasi internasional.' : 'Tidak ditemukan di DOAJ. Pengindeks lain belum diperiksa, jadi ini nilai terendah yang wajar.');
-    const cr = f.crossref, rt = cr?.rt || 0, rs = baca.filter((s) => s.rt);
+    // F.7: cukup bila sebagian besar artikel punya minimal 15 rujukan; sumber primer ditaksir dari bentuk rujukan.
+    const sr = baca.filter((s) => s.r), pakaiCr = cr?.nref >= 10, nRef = pakaiCr ? cr.setor : sr.length, nCukup = pakaiCr ? cr.cukup : sr.filter((s) => s.r >= 15).length;
+    const primer = pakaiCr ? bagi(cr.primer, cr.ref) : bagi(sr.reduce((a, s) => a + (s.rp || 0), 0), sr.reduce((a, s) => a + s.r, 0));
+    if (primer != null && nRef >= 3) unsur('F.7', 'Nisbah sumber primer', nCukup / nRef <= 0.5 ? 0.5 : primer > 0.8 ? 3 : primer >= 0.4 ? 2 : 1, 3, `Sekitar ${persen(primer)} rujukan tampak sebagai sumber primer; ${nCukup} dari ${nRef} artikel punya minimal 15 rujukan (${pakaiCr ? 'Crossref' : 'artikel contoh'}). Jenis sumber ditaksir dari teks rujukan.`);
+    const rt = cr?.rt || 0, rs = baca.filter((s) => s.rt);
     const mut = rt >= 50 ? cr.rb / rt : bagi(rs.reduce((a, s) => a + s.rb, 0), rs.reduce((a, s) => a + s.rt, 0));
     if (mut != null) unsur('F.8', 'Kemutakhiran rujukan', mut > 0.8 ? 3 : mut >= 0.4 ? 2 : 1, 3, `${persen(mut)} rujukan yang tahunnya terbaca terbit dalam 10 tahun terakhir (${rt >= 50 ? 'Crossref' : 'artikel contoh'}).`);
+    const g = f.galley;
+    if (g?.n) {
+      const ada = Object.keys(GALLEY).filter((x) => g[x] * 2 > g.n), kurangG = Object.keys(GALLEY).filter((x) => !ada.includes(x));
+      unsur('G.1', 'Kelengkapan PDF artikel', ada.length >= 8 ? 3 : ada.length >= 6 ? 2 : ada.length >= 4 ? 1 : 0.5, 3, `${ada.length} dari 9 unsur terbaca pada ${g.n} PDF contoh${kurangG.length ? '; belum terbaca: ' + kurangG.map((x) => GALLEY[x]).join(', ') : ''}. Sirahan, lisensi, hak cipta, riwayat naskah, dan DOI dicari di halaman pertama sesuai juknis; yang berupa gambar atau ada di halaman lain tidak terhitung.`);
+    }
+    const sn = baca.filter((s) => s.np), nmB = sn.reduce((a, s) => a + (s.nb || 0), 0), nmN = sn.reduce((a, s) => a + s.np, 0), afK = sn.filter((s) => s.ni < s.np).length;
+    if (sn.length) {
+      const baik = sn.filter((s) => !s.nb && s.ni >= s.np).length;
+      unsur('G.2', 'Nama dan afiliasi penulis', baik === sn.length ? 1 : baik * 2 >= sn.length ? 0.5 : 0, 1, [nmB ? `${nmB} dari ${nmN} nama hanya satu kata, nama belakangnya disingkat, atau memakai gelar` : 'Nama penulis lengkap', afK ? `afiliasi kurang pada ${afK} dari ${sn.length} artikel contoh` : 'setiap penulis punya afiliasi'].join('; ') + ' (metadata).', `${f.basis}/article/view/${(sn.find((s) => s.nb || s.ni < s.np) || sn[0]).a}`);
+    }
     const skor = U.reduce((a, x) => a + x.v, 0), maks = U.reduce((a, x) => a + x.maks, 0);
 
     // ---- Scopus ----
@@ -120,6 +185,7 @@ window.buatKesiapan = ({ el, angka, batang, tabel, saringan, ganti, ekor, muat, 
     const macet = sampel.filter((s) => s.k === 0);
     if (macet.length) tem('macet', 'Halaman artikel sering tidak menjawab', `${macet.length} dari ${sampel.length} halaman contoh tidak terbuka dalam 12 detik.`, `${f.basis}/article/view/${macet[0].a}`, 3);
     if (baca.length && !baca.some((s) => s.ni)) tem('afiliasi', 'Afiliasi penulis kosong pada metadata', `Terjadi pada semua ${baca.length} artikel contoh, sehingga pengindeks tidak dapat menghitung keberagaman penulis.`, `${f.basis}/article/view/${baca[0].a}`, 2);
+    if (cr?.nSisip) { const c = larik(cr.sisip)[0]; tem('sisip', 'Artikel terindikasi disisipkan ke nomor lama', `${cr.nSisip} artikel tercatat terbit lebih dari sebulan sesudah bulan nomornya lewat, mis. ${c.j} (nomor terbit ${c.n}, artikel ${c.t}). Periksa apakah tanggalnya benar; juknis melarang penyisipan.`, `https://doi.org/${c.d}`, cr.nSisip >= 5 ? 3 : 2); }
     if (larik(f.janggal).length) tem('janggal', 'Nomor terbitan janggal di arsip', larik(f.janggal).map((t) => t.j).slice(0, 5).join('; ') + '. Periksa apakah entri ini memang dibuat pengelola.', `${f.basis}/issue/archive`, 3);
     if (f.gagalMuat) tem('takterbuka', 'Sebagian halaman tidak menjawab saat diperiksa', `${f.gagalMuat} halaman. Butir yang bergantung padanya dapat tercatat belum ada.`, f.basis, 1);
     T.sort((a, b) => b.berat - a.berat);
@@ -132,7 +198,7 @@ window.buatKesiapan = ({ el, angka, batang, tabel, saringan, ganti, ekor, muat, 
   }
   const BHS = { en: 'Inggris', id: 'Indonesia', campur: 'campuran' };
   const NAMA_MASALAH = {
-    issn: 'ISSN salah di situs', tigatahun: 'Belum terbit 3 tahun berturut-turut', frekuensi: 'Terbitan atau artikel per nomor kurang', dewan: 'Afiliasi editor atau mitra bestari belum cukup terbaca', etika: 'Etika belum mengacu COPE',
+    issnnama: 'Nama atau penerbit berbeda dari Portal ISSN', ulang: 'Batas akreditasi ulang sudah lewat', 't-sisip': 'Artikel terindikasi disisipkan', issn: 'ISSN salah di situs', tigatahun: 'Belum terbit 3 tahun berturut-turut', frekuensi: 'Frekuensi atau jumlah artikel tidak sesuai', dewan: 'Afiliasi editor atau mitra bestari belum cukup terbaca', etika: 'Etika belum mengacu COPE',
     biaya: 'Tidak ada informasi biaya penulis', doi: 'DOI atau PDF bermasalah', masa: 'Masa berlaku akreditasi tidak tertulis', 's-telaah': 'Jenis telaah tidak dijelaskan', 's-teratur': 'Jadwal terbit atau ISSN bermasalah', 's-riwayat': 'Riwayat terbit masih pendek',
     's-abstrak': 'Abstrak Inggris belum lengkap', 's-etika': 'Tidak ada halaman etika', 't-nama-jurnal': 'Kebijakan menyebut jurnal lain', 't-bidang-lain': 'Panduan berisi bidang lain', 't-teks-contoh': 'Teks contoh belum diganti', 't-tautan-luar': 'Tautan ke penerbit lain atau jaringan lokal', 't-janggal': 'Nomor terbitan janggal di arsip', 't-takterbuka': 'Sebagian halaman tidak menjawab',
     't-laman-kosong': 'Halaman kebijakan hampir kosong', 't-rusak': 'Tautan menu rusak', 't-rangkap': 'Editor merangkap mitra bestari', 't-jalurcepat': 'Menyebut jalur cepat', 't-macet': 'Halaman artikel sering tidak menjawab', 't-afiliasi': 'Afiliasi penulis kosong di metadata',
@@ -144,7 +210,7 @@ window.buatKesiapan = ({ el, angka, batang, tabel, saringan, ganti, ekor, muat, 
   function susun(d, dj) {
     if (d.hasil) return d.hasil;
     const kat = new Map(d.katalog.map((k) => [k.singkatan, k])), oa = new Map(terbitanJurnal(dj).map((j) => [j.id, j]));
-    d.hasil = d.jurnal.map((f) => { const k = kat.get(f.s); return f.galat ? { f, k, galat: f.galat } : nilai(f, k, oa.get(k.openalex), dj, +d.waktu.slice(0, 4)); });
+    d.hasil = d.jurnal.map((f) => { const k = kat.get(f.s); return f.galat ? { f, k, galat: f.galat } : nilai(f, k, oa.get(k.openalex), d.portal || {}, d.waktu); });
     return d.hasil;
   }
 
@@ -220,7 +286,7 @@ window.buatKesiapan = ({ el, angka, batang, tabel, saringan, ganti, ekor, muat, 
         el('tbody', null, x.U.map((u) => el('tr', null, el('td', { class: 'utama' }, `${u.kode} ${u.nama}`), el('td', { class: 'num' }, `${String(u.v).replace('.', ',')} / ${u.maks}`), el('td', null, u.bukti, u.url && [' ', el('a', { href: u.url, target: '_blank', rel: 'noopener' }, 'Buka halaman')])))))),
       el('div', { class: 'kisi' },
         el('section', { class: 'kartu' }, el('h3', null, '16 klausul COPE'), el('p', { class: 'ket' }, 'Dicari pada halaman yang tertaut dari beranda.'),
-          el('ul', { class: 'klausul' }, x.kl.map((c) => el('li', null, tanda(c.c === 2 || (c.c && 'afh'.includes(c.x)) ? 'ya' : c.c ? 'sebagian' : 'tidak'), c.u ? el('a', { href: `${x.f.basis}/${c.u}`, target: '_blank', rel: 'noopener' }, KLAUSUL[c.x]) : KLAUSUL[c.x], c.c === 1 && !'afh'.includes(c.x) && el('small', null, ' disebut, tanpa halaman sendiri'))))),
+          el('ul', { class: 'klausul' }, x.kl.map((c) => el('li', null, tanda(!c.kurang && (c.c === 2 || (c.c && 'afh'.includes(c.x))) ? 'ya' : c.c ? 'sebagian' : 'tidak'), c.u ? el('a', { href: `${x.f.basis}/${c.u}`, target: '_blank', rel: 'noopener' }, KLAUSUL[c.x]) : KLAUSUL[c.x], c.kurang && el('small', null, ' ' + c.kurang), c.c === 1 &&!'afh'.includes(c.x) && el('small', null, ' disebut, tanpa halaman sendiri'))))),
         el('section', { class: 'kartu' }, el('h3', null, 'Terbitan tiga tahun terakhir'), el('p', { class: 'ket' }, 'Dibaca dari arsip jurnal.'),
           el('div', { class: 'gulir', style: 'max-height:520px;margin-top:8px' }, el('table', null, el('thead', null, el('tr', null, el('th', null, 'Nomor'), el('th', { class: 'num' }, 'Artikel'), el('th', null, 'Tanggal terbit'))),
             el('tbody', null, x.terbit.map((t) => el('tr', null, el('td', null, el('a', { href: `${x.f.basis}/issue/view/${t.i}`, target: '_blank', rel: 'noopener' }, t.j || '(tanpa judul)')), el('td', { class: 'num' }, bulat(t.n)), el('td', null, t.tgl || (t.bln ? BULAN[t.bln] : '–'))))))))));
