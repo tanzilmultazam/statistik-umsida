@@ -1,7 +1,7 @@
 'use strict';
 // Modul Kesiapan: menilai fakta di data/kesiapan.js terhadap juknis akreditasi (Kepdirjen 374/2026) dan kriteria Scopus.
 // Fakta dikumpulkan skrip/cek-kesiapan.ps1; semua aturan penilaian ada di berkas ini.
-window.buatKesiapan = ({ el, angka, batang, tabel, saringan, ganti, ekor, muat, terbitanJurnal, tidakAda, sitasiPerTahun, utama, bulat, persen, K }) => {
+window.buatKesiapan = ({ el, angka, batang, tabel, saringan, ganti, ekor, muat, tidakAda, utama, bulat, persen }) => {
   const STATUS = { ya: ['✓', 'Terpenuhi'], sebagian: ['!', 'Sebagian'], tidak: ['✕', 'Belum'], manual: ['?', 'Cek manual'] };
   const KLAUSUL = {
     a: 'ISSN', b: 'Fokus dan ruang lingkup', c: 'Jenis manuskrip', d: 'Jadwal penerbitan', e: 'Akses', f: 'Informasi kontak', g: 'Hak cipta', h: 'Lisensi',
@@ -30,7 +30,7 @@ window.buatKesiapan = ({ el, angka, batang, tabel, saringan, ganti, ekor, muat, 
     return b && /(sampai|hingga|until|through|berakhir|s\.?d\.?)/i.test(teks) ? `${m[3]}-${String(b).padStart(2, '0')}-${m[1].padStart(2, '0')}` : null;
   }
 
-  // f: fakta satu jurnal; k: entri katalog; oa: baris OpenAlex (boleh kosong); portal: data Portal ISSN; waktu: saat pemeriksaan
+  // f: fakta satu jurnal; k: entri katalog; oa: ringkasan OpenAlex dari data/ringkas-jurnal.js (boleh kosong); portal: data Portal ISSN; waktu: saat pemeriksaan
   function nilai(f, k, oa, portal, waktu) {
     const kini = +waktu.slice(0, 4);
     const P = [], S = [], U = [], T = [];
@@ -54,9 +54,8 @@ window.buatKesiapan = ({ el, angka, batang, tabel, saringan, ganti, ekor, muat, 
     const abs = baca.filter((s) => s.bhs), absEn = abs.filter((s) => s.bhs === 'en' || s.bhs === 'campur');
     const doi = baca.filter((s) => s.doi), doiMati = doi.filter((s) => s.aktif === false), tanpaPdf = baca.filter((s) => !s.pdf);
     const pdfUji = baca.find((s) => s.pk >= 0);
-    const baris = oa ? oa.karya.filter((w) => w[K.TAHUN] >= kini - 3 && w[K.TAHUN] <= kini) : [];
-    const negP = new Set(baris.flatMap((w) => w[K.NEGARA])).size, insP = new Set(baris.flatMap((w) => w[K.INST])).size + (baris.some((w) => w[K.NUMS] > 0) ? 1 : 0);
-    const sitThn = oa ? sitasiPerTahun(oa.karya) : new Map();
+    const negP = oa ? oa.negara : 0, insP = oa ? oa.lembaga : 0;
+    const sitThn = new Map(oa ? oa.sitasi : []);
     const sitasi = oa ? [kini - 3, kini - 2, kini - 1, kini].reduce((a, y) => a + (sitThn.get(y) || 0), 0) : null;
     // Tepat waktu: terbit paling lambat akhir bulan yang tertera pada judul nomor (atau akhir tahunnya bila bulan tidak tertera).
     const bertanggal = tigaTahun.filter((t) => t.tgl);
@@ -102,7 +101,7 @@ window.buatKesiapan = ({ el, angka, batang, tabel, saringan, ganti, ekor, muat, 
     if (mb) unsur('B.1', 'Keberagaman mitra bestari', (nNeg(mb) >= 5 ? 6 : (nNeg(mb) >= 3 && nIns(mb) >= 6) || nIns(mb) >= 8 ? 4 : nIns(mb) >= 6 ? 2 : nIns(mb) >= 4 ? 1 : 0), 6, `${nNeg(mb)} negara, ${nIns(mb)} institusi terbaca. Nilai tertinggi yang mungkin; bukti telaah dan jumlah penelaah per naskah hanya terlihat di OJS.`, halaman(mb.u));
     const hi = f.hindeks, hMin = SAINTEK.test(k.bidang) ? 5 : 3;
     if (ed) unsur('B.3', 'Keberagaman dewan editor', (nNeg(ed) >= 5 ? 5 : nNeg(ed) >= 2 || nIns(ed) >= 6 ? 3 : nIns(ed) >= 4 ? 2 : nIns(ed) >= 2 ? 1 : 0), 5, `${nNeg(ed)} negara, ${nIns(ed)} institusi terbaca. Nilai tertinggi yang mungkin; rekam jejak dan keaktifan dinilai asesor. ${hi?.n ? `h-indeks: ${hi[hMin === 5 ? 'h5' : 'h3']} dari ${hi.n} orang yang ber-ORCID di halaman ini mencapai batas anggota ${hMin} (ketua ${hMin + (hMin === 5 ? 2 : 1)}) menurut OpenAlex, yang biasanya lebih tinggi daripada Scopus.` : `h-indeks belum dapat dicek karena ORCID editor tidak tercantum; batasnya ketua ${hMin + (hMin === 5 ? 2 : 1)}, anggota ${hMin}.`}`, halaman(ed.u));
-    if (baris.length) unsur('B.4', 'Keberagaman penulis', negP >= 5 ? 6 : negP >= 2 || insP >= 8 ? 4 : insP >= 4 ? 2 : insP >= 2 ? 1 : 0, 6, `${negP} negara, ${insP} institusi dalam tiga tahun (OpenAlex). Asesor melihatnya per nomor, jadi ini nilai tertinggi yang mungkin.`);
+    if (insP) unsur('B.4', 'Keberagaman penulis', negP >= 5 ? 6 : negP >= 2 || insP >= 8 ? 4 : insP >= 4 ? 2 : insP >= 2 ? 1 : 0, 6, `${negP} negara, ${insP} institusi dalam tiga tahun (OpenAlex). Asesor melihatnya per nomor, jadi ini nilai tertinggi yang mungkin.`);
     unsur('B.5', 'Pengelolaan daring', f.ojs ? 1 : 0, 1, f.ojs ? `Memakai OJS ${f.ojs}.` : 'Sistem jurnal tidak dikenali.', f.basis);
     const tl = f.telaah || {}, komponen = [[tl.tipe, 'tipe telaah'], [tl.tahapan, 'tahapan proses'], [tl.kriteria, 'kriteria'], [tl.kualifikasi, 'kualifikasi mitra bestari'], [tl.jumlah, 'jumlah mitra bestari'], [tl.waktu, 'batas waktu'], [tl.similaritas, 'pemeriksaan kemiripan'], [tl.keputusan, 'keputusan editorial']];
     const kurangT = komponen.filter((x) => !x[0]).map((x) => x[1]), nT = 8 - kurangT.length;
@@ -163,7 +162,7 @@ window.buatKesiapan = ({ el, angka, batang, tabel, saringan, ganti, ekor, muat, 
     cek(S, 's-etika', 'Pernyataan etika dan malpraktik', f.laman?.etika ? 'ya' : 'tidak', f.laman?.etika ? 'Halaman etika tersedia.' : 'Halaman etika tidak ditemukan.', 'Sediakan pernyataan etika dan malpraktik publikasi.', lama('etika'));
     const Q = [];
     cek(Q, 'q-editor', 'Sebaran negara editor', !ed ? 'manual' : nNeg(ed) >= 5 ? 'ya' : nNeg(ed) >= 2 ? 'sebagian' : 'tidak', ed ? `${nNeg(ed)} negara terbaca.` : 'Halaman editor tidak terbaca.', 'Libatkan editor aktif dari lebih banyak negara.', ed && halaman(ed.u));
-    cek(Q, 'q-penulis', 'Sebaran negara penulis', !baris.length ? 'manual' : negP >= 5 ? 'ya' : negP >= 2 ? 'sebagian' : 'tidak', baris.length ? `${negP} negara dalam tiga tahun (OpenAlex).` : 'Jurnal belum ada di OpenAlex.', 'Undang penulis dari luar Indonesia.');
+    cek(Q, 'q-penulis', 'Sebaran negara penulis', !insP ? 'manual' : negP >= 5 ? 'ya' : negP >= 2 ? 'sebagian' : 'tidak', insP ? `${negP} negara dalam tiga tahun (OpenAlex).` : 'Jurnal belum ada di OpenAlex.', 'Undang penulis dari luar Indonesia.');
     cek(Q, 'q-sitasi', 'Sitasi', sitasi == null ? 'manual' : sitasi > 75 ? 'ya' : sitasi > 10 ? 'sebagian' : 'tidak', sitasi == null ? 'Jurnal belum ada di OpenAlex.' : `${bulat(sitasi)} sitasi dalam tiga tahun menurut OpenAlex. Yang dinilai Scopus adalah sitasi dari artikel Scopus.`, 'Periksa sitasi jurnal di Scopus lewat pencarian REFSRCTITLE.');
     cek(Q, 'q-inggris', 'Beranda dan kebijakan berbahasa Inggris', !f.bahasa?.kebijakan ? 'manual' : f.bahasa.kebijakan === 'en' && f.bahasa.beranda !== 'id' ? 'ya' : f.bahasa.kebijakan === 'id' ? 'tidak' : 'sebagian', `Beranda: ${BHS[f.bahasa?.beranda] || 'tidak terbaca'}; kebijakan: ${BHS[f.bahasa?.kebijakan] || 'tidak terbaca'}.`, 'Sediakan beranda dan seluruh kebijakan dalam bahasa Inggris, tanpa mencampur dua bahasa pada satu halaman.', f.basis);
     cek(Q, 'q-ai', 'Kebijakan AI generatif', !f.laman?.ai ? 'tidak' : kurangAi.length ? 'sebagian' : 'ya', !f.laman?.ai ? 'Halaman tidak ditemukan.' : kurangAi.length ? `Belum terbaca: ${kurangAi.join(', ')}.` : 'Lengkap.', 'Atur penggunaan AI oleh penulis, editor, dan mitra bestari.', lama('ai'));
@@ -209,8 +208,8 @@ window.buatKesiapan = ({ el, angka, batang, tabel, saringan, ganti, ekor, muat, 
 
   function susun(d, dj) {
     if (d.hasil) return d.hasil;
-    const kat = new Map(d.katalog.map((k) => [k.singkatan, k])), oa = new Map(terbitanJurnal(dj).map((j) => [j.id, j]));
-    d.hasil = d.jurnal.map((f) => { const k = kat.get(f.s); return f.galat ? { f, k, galat: f.galat } : nilai(f, k, oa.get(k.openalex), d.portal || {}, d.waktu); });
+    const kat = new Map(d.katalog.map((k) => [k.singkatan, k]));
+    d.hasil = d.jurnal.map((f) => { const k = kat.get(f.s); return f.galat ? { f, k, galat: f.galat } : nilai(f, k, dj.jurnal[k.openalex], d.portal || {}, d.waktu); });
     return d.hasil;
   }
 

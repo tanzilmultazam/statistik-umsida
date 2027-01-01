@@ -281,18 +281,23 @@
 
   // ---------- Data ----------
   const muatan = {};
+  // Statistik jurnal hanya dikirim ke akun kampus; di komputer pengelola dibaca dari folder data/.
+  const TERKUNCI = ['jurnal', 'edisi'], BERKAS = { ringkas: 'ringkas-jurnal' };
+  function siapkan(d) {
+    if (d.waktu) { d.tahunKini = +d.waktu.slice(0, 4); d.Y = d.tahunKini - 1; }
+    if (d.karya) d.karya = d.karya.filter((w) => d.tipe[w[TIPE]] !== 'paratext');
+    return d;
+  }
   function muat(nama) {
-    const v = 'DATA_' + nama.toUpperCase();
+    const v = 'DATA_' + nama.toUpperCase(), berkas = BERKAS[nama] || nama;
+    if (TERKUNCI.includes(nama) && !masuk.lokal) return muatan[nama] ||= masuk.ambil(nama).then(siapkan).catch((e) => { delete muatan[nama]; throw e; });
     return muatan[nama] ||= new Promise((ok, gagal) => {
       document.head.append(el('script', {
-        src: `data/${nama}.js`, onload: () => {
+        src: `data/${berkas}.js`, onload: () => {
           const d = window[v];
-          if (!d) return gagal(new Error(`data/${nama}.js tidak terbaca`));
-          d.tahunKini = +d.waktu.slice(0, 4);
-          d.Y = d.tahunKini - 1;
-          if (d.karya) d.karya = d.karya.filter((w) => d.tipe[w[TIPE]] !== 'paratext');
-          ok(d);
-        }, onerror: () => { delete muatan[nama]; gagal(new Error(`Berkas data/${nama}.js tidak ditemukan`)); },
+          if (!d) return gagal(new Error(`data/${berkas}.js tidak terbaca`));
+          ok(siapkan(d));
+        }, onerror: () => { delete muatan[nama]; gagal(new Error(`Berkas data/${berkas}.js tidak ditemukan`)); },
       }));
     });
   }
@@ -412,7 +417,7 @@
         })),
         belum.length ? el('h2', null, `${belum.length} jurnal di katalog portal belum ditemukan di OpenAlex`) : '',
         belum.length ? el('p', { class: 'ket' }, 'Kinerjanya belum dapat diukur di sini. Langkah pertama yang perlu dicek: ISSN sudah terdaftar dan setiap artikel punya DOI aktif di Crossref.') : '',
-        belum.length ? el('ul', { class: 'daftar-nama' }, belum.map((k) => el('li', null, el('a', { href: k.url, target: '_blank', rel: 'noopener' }, k.nama), ` (${k.singkatan})`))) : '',
+        belum.length ? el('ul', { class: 'daftar-nama' }, belum.map((k) => el('li', null, el('a', { href: `#/jurnal/${encodeURIComponent(k.singkatan)}${ekor(par)}` }, k.nama), ` (${k.singkatan})`))) : '',
       );
     };
     utama.replaceChildren(el('h1', null, 'Kinerja jurnal terbitan UMSIDA'),
@@ -423,8 +428,16 @@
     segar();
   }
 
-  function halDetailJurnal(d, par, id) {
+  // Jurnal yang belum ada di OpenAlex dibuka dengan singkatannya dan hanya menampilkan data dari situsnya.
+  function halJurnalTanpaOA(d, par, k, de) {
+    utama.replaceChildren(el('a', { class: 'kembali', href: '#/jurnal' + ekor(par) }, '\u2190 Semua jurnal'), el('h1', null, k.nama),
+      el('p', { class: 'ket' }, [k.akreditasi, k.bidang].filter(Boolean).join(' \u00b7 '), ' \u00b7 ', el('a', { href: k.url, target: '_blank', rel: 'noopener' }, 'Situs jurnal')),
+      el('p', { class: 'ket' }, 'Jurnal ini belum ditemukan di OpenAlex, jadi statistik sitasinya belum tersedia.'), ...edisi(de.jurnal.find((x) => x.s === k.singkatan)));
+  }
+  function halDetailJurnal(d, par, id, de) {
     const j = terbitanJurnal(d).find((x) => x.id === id);
+    const k = !j && d.katalog.find((x) => !x.openalex && x.singkatan === id);
+    if (k) return halJurnalTanpaOA(d, par, k, de);
     if (!j) return tidakAda('Jurnal', '#/jurnal');
     const th = saringTahun(d, par), isi = el('div');
     const segar = () => {
@@ -455,7 +468,7 @@
     const info = [j.akreditasi, j.bidang, j.issn.length && 'ISSN ' + j.issn.join(', '), j.doaj && 'Terindeks DOAJ'].filter(Boolean).join(' · ');
     utama.replaceChildren(el('a', { class: 'kembali', href: '#/jurnal' + ekor(par) }, '← Semua jurnal'), el('h1', null, j.nama),
       el('p', { class: 'ket' }, info, ' · ', j.url && [el('a', { href: j.url, target: '_blank', rel: 'noopener' }, 'Situs jurnal'), ' · '], el('a', { href: 'https://openalex.org/' + id, target: '_blank', rel: 'noopener' }, 'OpenAlex')),
-      saringan(par, th.kendali, segar), isi);
+      ...edisi(de.jurnal.find((x) => x.id === id)), el('h2', null, 'Kinerja sitasi'), saringan(par, th.kendali, segar), isi);
     segar();
   }
 
@@ -608,6 +621,7 @@
       el('p', { class: 'ket' }, 'Angka kinerja dihitung dari data terbuka OpenAlex. Kesiapan akreditasi dan Scopus dibaca langsung dari situs tiap jurnal. Tanggal pengambilan data tertera di bagian bawah halaman.'),
       el('h2', null, 'Cakupan'), el('dl', null,
         df('Jurnal terbitan', 'Semua sumber yang penerbitnya tercatat sebagai Universitas Muhammadiyah Sidoarjo di OpenAlex. Nama, bidang, dan akreditasi SINTA mengikuti katalog ', el('a', { href: 'https://journal.umsida.ac.id/' }, 'Portal Jurnal UMSIDA'), ' per 1 Januari 2027.'),
+        df('Akses', 'Statistik jurnal terbitan hanya dapat dibuka dengan login Google @umsida.ac.id. Bagian lain terbuka untuk umum.'),
         df('Publikasi sivitas', 'Semua karya yang sedikitnya satu penulisnya berafiliasi UMSIDA. Afiliasi ditentukan OpenAlex dari metadata artikel.'),
         df('Preprint', 'Tidak ikut dihitung kecuali dipilih pada saringan jenis karya. Jumlahnya besar dan sebagian dapat merupakan versi awal dari artikel yang juga terhitung.'),
         df('Materi pelengkap', 'Sampul, daftar isi, dan sejenisnya selalu dikeluarkan.')),
@@ -617,6 +631,12 @@
         df('FWCI', 'Field-Weighted Citation Impact: sitasi suatu karya dibanding rata-rata dunia untuk bidang, tahun, dan jenis karya yang sama. Rata-ratanya mudah terangkat oleh beberapa karya yang sangat banyak disitasi.'),
         df('Penulis dari luar UMSIDA', 'Porsi kemunculan penulis yang afiliasinya terbaca dan bukan UMSIDA. Penulis tanpa afiliasi terbaca tidak ikut dihitung.'),
         df('Kolaborasi', 'Internasional bila ada afiliasi di luar Indonesia; nasional bila ada institusi lain di Indonesia; selain itu hanya UMSIDA.')),
+      el('h2', null, 'Tiga edisi terakhir per jurnal'), el('dl', null,
+        df('Edisi', 'Tiga edisi dengan volume dan nomor tertinggi yang sudah memuat artikel. Edisi yang masih berjalan ikut ditampilkan dan ditandai.'),
+        df('Asal penulis', 'Nama dan afiliasi dibaca dari metadata situs jurnal, lalu dicocokkan ke OpenAlex dan ROR untuk negara dan provinsinya. Satu orang dihitung sekali per edisi. Persentase internal dihitung dari penulis yang asalnya terbaca. Asia Tenggara tidak termasuk Indonesia.'),
+        df('Metadata dan Crossmark', 'Yang dihitung adalah metadata yang sudah disetor ke Crossref, bukan yang hanya tampil di situs. Artikel yang DOI-nya tidak terdaftar dihitung nol pada semua unsur.'),
+        df('Artikel karya editor', 'Artikel 12 bulan terakhir yang salah satu penulisnya tercantum di halaman dewan editor, dicocokkan dari nama lengkap atau ORCID.'),
+        df('Asal editor dan mitra bestari', 'Hanya negara yang tertulis di halaman editor dan mitra bestari yang terhitung. Jumlah orangnya taksiran dari teks halaman.')),
       el('h2', null, 'Kesiapan akreditasi dan Scopus'), el('dl', null,
         df('Sumber data', 'Beranda setiap jurnal, halaman kebijakan yang tertaut dari beranda, halaman editor dan mitra bestari, arsip tiga tahun terakhir, dan hingga 10 artikel contoh. DOI dan rujukan dicek ke Crossref dan doi.org, indeksasi ke DOAJ, nama serta frekuensi terdaftar ke Portal ISSN, sitasi, asal penulis, dan h-indeks editor ke OpenAlex. Hingga tiga PDF per jurnal dibaca untuk mencari sembilan unsur kelengkapan artikel.'),
         df('Acuan akreditasi', el('a', { href: 'https://lldikti16.kemdiktisaintek.go.id/wp-content/uploads/2026/07/PERMENDIKTISAINTEK_Nomor_9_Tahun_2026_Tentang_AKREDITASI_JURNAL.pdf' }, 'Permendiktisaintek 9/2026'), ' dan petunjuk teknis Kepdirjen Sains dan Teknologi 374/2026: nilai 90 ke atas peringkat 1, 80 peringkat 2, 70 peringkat 3, 60 peringkat 4. Tata kelola berbobot 46 poin dan mutu artikel 54 poin.'),
@@ -634,10 +654,13 @@
 
   const tidakAda = (apa, kembali) => utama.replaceChildren(el('h1', null, apa + ' tidak ditemukan'), el('p', null, el('a', { href: kembali }, 'Kembali ke daftar')));
 
-  const kesiapan = window.buatKesiapan({ el, angka, batang, tabel, saringan, ganti, ekor, muat, terbitanJurnal, tidakAda, sitasiPerTahun, utama, bulat, persen, K: { TAHUN, NEGARA, INST, NUMS } });
+  const edisi = window.buatEdisi({ el, bulat, persen, namaNegara });
+  const kesiapan = window.buatKesiapan({ el, angka, batang, tabel, saringan, ganti, ekor, muat, tidakAda, utama, bulat, persen });
+  const masuk = window.buatMasuk({ el, utama, ulang: () => rute() });
 
   // ---------- Rute ----------
   let urutan = 0;
+  const siap = new Set();
   async function rute() {
     const ini = ++urutan;
     const [jalur, q] = location.hash.replace(/^#\/?/, '').split('?');
@@ -648,20 +671,22 @@
     try {
       if (modul === 'metode') halMetode();
       else if (['jurnal', 'publikasi', 'kesiapan'].includes(modul)) {
-        if (!window['DATA_' + modul.toUpperCase()]) utama.replaceChildren(el('p', { class: 'muat' }, 'Memuat data…'));
-        const [d, dj] = await Promise.all([muat(modul), modul === 'kesiapan' ? muat('jurnal') : null]);
+        if (!siap.has(modul)) utama.replaceChildren(el('p', { class: 'muat' }, 'Memuat data…'));
+        const [d, dj, de] = await Promise.all([muat(modul), modul === 'kesiapan' ? muat('ringkas') : null, modul === 'jurnal' && a ? muat('edisi') : null]);
+        siap.add(modul);
         if (ini !== urutan) return;
         document.getElementById('waktu-data').textContent = (modul === 'kesiapan' ? 'Situs jurnal diperiksa ' : 'Data disalin ') + new Date(d.waktu).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Jakarta' });
         if (modul === 'kesiapan') a ? kesiapan.rinci(d, dj, par, decodeURIComponent(a)) : kesiapan.daftar(d, dj, par);
-        else if (modul === 'jurnal') a ? halDetailJurnal(d, par, a) : halJurnal(d, par);
+        else if (modul === 'jurnal') a ? halDetailJurnal(d, par, decodeURIComponent(a), de) : halJurnal(d, par);
         else if (a === 'penulis' && b) halPenulis(d, par, b);
         else halPublikasi(d, par, ['penulis', 'daftar'].includes(a) ? a : '');
       } else tidakAda('Halaman', '#/jurnal');
       document.title = (utama.querySelector('h1')?.textContent || 'Statistik') + ' | Statistik Publikasi UMSIDA';
       scrollTo(0, 0);
     } catch (e) {
+      if (e.masuk) { if (ini === urutan) { masuk.panel(); document.title = 'Masuk | Statistik Publikasi UMSIDA'; } return; }
       console.error(e);
-      if (ini === urutan) utama.replaceChildren(el('h1', null, 'Data belum dapat ditampilkan'), el('p', null, `${e.message}. Jalankan perbarui-data.cmd, lalu muat ulang halaman ini.`));
+      if (ini === urutan) utama.replaceChildren(el('h1', null, 'Data belum dapat ditampilkan'), el('p', null, masuk.lokal ? `${e.message}. Jalankan perbarui-data.cmd, lalu muat ulang halaman ini.` : `${e.message}. Muat ulang halaman ini, atau coba lagi nanti.`));
     }
   }
   addEventListener('hashchange', rute);

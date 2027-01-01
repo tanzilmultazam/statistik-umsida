@@ -118,6 +118,26 @@ td.judul { min-width: 340px; }
 #tip .j { color: var(--tinta-2); }
 #tip i { display: inline-block; width: 12px; height: 3px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
 
+.akun { margin-left: auto; display: flex; gap: 10px; align-items: center; font-size: 13px; color: var(--tinta-2); overflow-wrap: anywhere; }
+.akun:empty { display: none; }
+.akun button { min-height: 32px; padding: 4px 10px; }
+.masuk { max-width: 520px; margin: 8vh auto 0; padding: 28px; }
+.masuk .utama { background: #1b64be; border-color: #1b64be; color: #fff; font-weight: 600; padding: 10px 18px; margin-bottom: 16px; }
+.masuk .utama:hover:not(:disabled) { background: #1552a0; }
+.masuk .galat { color: var(--tinta); border-left: 3px solid #c93437; padding-left: 10px; }
+
+/* Kartu edisi, editor, dan mitra bestari */
+.kisi.tiga { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; margin-top: 12px; }
+.kisi.tiga h3 { line-height: 1.35; overflow-wrap: anywhere; }
+h4 { font-size: 13px; margin: 18px 0 0; color: var(--tinta-2); font-weight: 600; }
+.rinci { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; margin: 10px 0 0; }
+.rinci dt { font-size: 13px; color: var(--tinta-2); }
+.rinci dd { margin: 0; font-size: 20px; font-weight: 620; line-height: 1.25; }
+.rinci dd small { display: block; font-size: 12.5px; font-weight: 400; color: var(--tinta-2); line-height: 1.35; overflow-wrap: anywhere; }
+.kartu .besar { color: var(--tinta); font-size: 20px; }
+.kartu .catatan { margin-top: 12px; }
+.kisi.tiga > .kartu > p:not(.ket) { font-size: 14px; margin: 10px 0 0; }
+.kisi.tiga .temuan { margin-top: 14px; font-size: 14px; }
 .kisi.satu { grid-template-columns: minmax(0, 1fr); }
 .angka .kecil { font-size: 19px; }
 .st { display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; font-size: 13.5px; }
@@ -136,6 +156,7 @@ td.judul { min-width: 340px; }
 .klausul small { color: var(--tinta-2); }
 
 @media (max-width: 980px) {
+  .kisi.tiga { grid-template-columns: minmax(0, 1fr); }
   .angka { grid-template-columns: repeat(3, 1fr); }
   .angka > div:nth-child(3n+1) { border-left: 0; }
   .angka > div:nth-child(n+4) { border-top: 1px solid var(--garis); }
