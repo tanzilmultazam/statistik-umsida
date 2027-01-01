@@ -26,7 +26,7 @@ Satu pembaruan memakai sekitar 340 panggilan API. Tanpa kunci, kuota gratis Open
 2. Buka **Settings > Pages**, pilih sumber **GitHub Actions**.
 3. Buka **Settings > Secrets and variables > Actions**, tambahkan secret bernama `OPEN_ALEX` berisi kunci API OpenAlex. Ini diperlukan karena kuota tanpa kunci di server GitHub dipakai bersama pengguna lain.
 
-Situs terbit setiap ada perubahan. Data diperbarui otomatis setiap tanggal 2, atau kapan saja lewat **Actions > Situs statistik > Run workflow**.
+Situs terbit setiap ada perubahan. Data diperbarui otomatis setiap tanggal 2, dan statistik edisi setiap tanggal 3. Keduanya dipisah supaya server jurnal tidak terbebani. Untuk memperbarui kapan saja, buka **Actions > Situs statistik > Run workflow** dan pilih `utama` atau `edisi`, beri jeda beberapa jam di antaranya.
 
 ## Login @umsida.ac.id
 

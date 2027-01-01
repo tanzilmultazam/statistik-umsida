@@ -39,6 +39,6 @@ Berkas JSON ini rahasia. Jangan dikirim lewat chat atau email, dan jangan ditaru
 
 ## Sesudahnya
 
-Unggah perubahan ke GitHub, hapus `data/jurnal.js` dari repo, lalu jalankan **Actions > Situs statistik > Run workflow**. Statistik jurnal dapat dibuka setelah langkah "Kirim data terkunci ke Firebase" selesai.
+Unggah perubahan ke GitHub, hapus `data/jurnal.js` dari repo, lalu jalankan **Actions > Situs statistik > Run workflow** dengan pilihan `utama`. Beberapa jam kemudian jalankan sekali lagi dengan pilihan `edisi`. Statistik jurnal dapat dibuka setelah langkah "Kirim data terkunci ke Firebase" selesai.
 
 Salinan lama `data/jurnal.js` masih ada di riwayat repo publik. Isinya data terbuka OpenAlex. Kartu edisi dan statistik editor tidak pernah masuk ke sana.
