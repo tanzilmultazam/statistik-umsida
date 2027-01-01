@@ -36,6 +36,7 @@ Menu **Jurnal terbitan** hanya terbuka untuk akun Google @umsida.ac.id. Datanya 
 
 `konfigurasi/jurnal.json` memuat nama, bidang, dan akreditasi SINTA dari Portal Jurnal UMSIDA. Jurnal baru dari penerbit UMSIDA ditemukan otomatis; isi kolom `openalex` dengan ID sumbernya agar nama dan akreditasinya tampil. Jurnal dengan `"openalex": null` tampil sebagai belum ditemukan. Sesudah mengubah berkas ini, perbarui data.
 
+- `akreditasi_sampai` dan `akreditasi_nomor` (opsional): tahun dan nomor terbitan terakhir yang dicakup akreditasi, tampil di tabel perbandingan jurnal. Diisi tangan dari SINTA dan sertifikat; perbarui setelah akreditasi ulang.
 - `akhir_akreditasi` (opsional, pada entri jurnal): tanggal akhir masa berlaku, mis. `"2028-05-31"`. Dipakai untuk menghitung batas akreditasi ulang bila tanggalnya tidak tertulis di situs jurnal.
 - `sumber_tambahan`: ID sumber yang harus ikut dihitung walau penerbitnya tercatat lain.
 - `sumber_dikecualikan`: ID sumber yang tidak boleh dihitung.
