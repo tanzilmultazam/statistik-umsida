@@ -29,9 +29,15 @@ jobs:
         env:
           OPENALEX_API_KEY: ${{ secrets.OPEN_ALEX }}
         run: ./skrip/perbarui-data.ps1
+      - name: Pasang pembaca PDF
+        if: github.event_name != 'push' && !cancelled()
+        continue-on-error: true
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils
       - name: Periksa situs jurnal
         if: github.event_name != 'push' && !cancelled()
         shell: pwsh
+        env:
+          OPENALEX_API_KEY: ${{ secrets.OPEN_ALEX }}
         run: ./skrip/cek-kesiapan.ps1
       - name: Simpan data baru
         if: github.event_name != 'push' && !cancelled()
