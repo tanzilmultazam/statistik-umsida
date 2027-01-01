@@ -29,17 +29,24 @@ jobs:
         env:
           OPENALEX_API_KEY: ${{ secrets.OPENALEX_API_KEY }}
         run: ./skrip/perbarui-data.ps1
+      - name: Periksa situs jurnal
+        if: github.event_name != 'push' && !cancelled()
+        shell: pwsh
+        run: ./skrip/cek-kesiapan.ps1
       - name: Simpan data baru
-        if: github.event_name != 'push'
+        if: github.event_name != 'push' && !cancelled()
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add data
-          git diff --cached --quiet || (git commit -m "Perbarui data OpenAlex" && git push)
+          git diff --cached --quiet || (git commit -m "Perbarui data" && git push)
       - name: Siapkan berkas situs
+        if: ${{ !cancelled() }}
         run: mkdir _situs && cp -r index.html aset data _situs/
       - uses: actions/upload-pages-artifact@v5
+        if: ${{ !cancelled() }}
         with:
           path: _situs
       - id: pages
+        if: ${{ !cancelled() }}
         uses: actions/deploy-pages@v5
