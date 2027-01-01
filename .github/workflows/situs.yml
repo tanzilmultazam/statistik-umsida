@@ -27,7 +27,7 @@ jobs:
         if: github.event_name != 'push'
         shell: pwsh
         env:
-          OPENALEX_API_KEY: ${{ secrets.OPENALEX_API_KEY }}
+          OPENALEX_API_KEY: ${{ secrets.OPEN_ALEX }}
         run: ./skrip/perbarui-data.ps1
       - name: Periksa situs jurnal
         if: github.event_name != 'push' && !cancelled()
