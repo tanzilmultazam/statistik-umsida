@@ -1,0 +1,13 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Hanya akun terverifikasi @umsida.ac.id yang boleh membaca. Penulisan dari peramban ditolak;
+    // data dikirim oleh GitHub Actions memakai akun layanan, yang tidak melewati aturan ini.
+    match /statistik/{dokumen} {
+      allow get: if request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email.lower().matches('[^@]+@umsida[.]ac[.]id');
+      allow list, write: if false;
+    }
+  }
+}
