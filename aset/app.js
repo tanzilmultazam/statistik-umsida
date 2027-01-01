@@ -195,11 +195,11 @@
         el('tbody', null, [...data].reverse().map((d) => el('tr', null, el('td', null, String(d.x)), seri.map((_, j) => el('td', { class: 'num' }, fmt(d.v[j] || 0))))))))));
   }
   // items: [{nama, n, url}]
-  function batang({ judul, ket, items, fmt = bulat, total }) {
+  function batang({ judul, ket, items, fmt = bulat, total, satuan = 'karya' }) {
     const maks = Math.max(1, ...items.map((i) => i.n));
     return el('section', { class: 'kartu' }, el('h3', null, judul), ket && el('p', { class: 'ket' }, ket),
       items.length ? el('ul', { class: 'batang' }, items.map((i) => el('li', {
-        onpointermove: (e) => bukaTip(e.clientX, e.clientY, i.nama, [{ nilai: fmt(i.n), nama: total ? `(${persen(i.n / total)})` : 'karya' }]), onpointerleave: tutupTip,
+        onpointermove: (e) => bukaTip(e.clientX, e.clientY, i.nama, [{ nilai: fmt(i.n), nama: total ? `(${persen(i.n / total)})` : satuan }]), onpointerleave: tutupTip,
       }, el('span', { class: 'nm' }, i.url ? el('a', { href: i.url }, i.nama) : i.nama),
       el('span', { class: 'jl' }, el('i', { style: `width:calc((100% - 56px) * ${i.n / maks})` }), el('span', null, fmt(i.n))))))
         : el('p', { class: 'kosong' }, 'Tidak ada data pada saringan ini.'));
@@ -290,7 +290,7 @@
           if (!d) return gagal(new Error(`data/${nama}.js tidak terbaca`));
           d.tahunKini = +d.waktu.slice(0, 4);
           d.Y = d.tahunKini - 1;
-          d.karya = d.karya.filter((w) => d.tipe[w[TIPE]] !== 'paratext');
+          if (d.karya) d.karya = d.karya.filter((w) => d.tipe[w[TIPE]] !== 'paratext');
           ok(d);
         }, onerror: () => { delete muatan[nama]; gagal(new Error(`Berkas data/${nama}.js tidak ditemukan`)); },
       }));
@@ -605,7 +605,7 @@
   function halMetode() {
     const df = (t, ...p) => [el('dt', null, t), el('dd', null, ...p)];
     utama.replaceChildren(el('div', { class: 'prosa' }, el('h1', null, 'Metode dan batasan'),
-      el('p', { class: 'ket' }, 'Semua angka dihitung dari data terbuka OpenAlex yang disalin berkala. Tanggal salinan tertera di bagian bawah halaman.'),
+      el('p', { class: 'ket' }, 'Angka kinerja dihitung dari data terbuka OpenAlex. Kesiapan akreditasi dan Scopus dibaca langsung dari situs tiap jurnal. Tanggal pengambilan data tertera di bagian bawah halaman.'),
       el('h2', null, 'Cakupan'), el('dl', null,
         df('Jurnal terbitan', 'Semua sumber yang penerbitnya tercatat sebagai Universitas Muhammadiyah Sidoarjo di OpenAlex. Nama, bidang, dan akreditasi SINTA mengikuti katalog ', el('a', { href: 'https://journal.umsida.ac.id/' }, 'Portal Jurnal UMSIDA'), ' per 1 Januari 2027.'),
         df('Publikasi sivitas', 'Semua karya yang sedikitnya satu penulisnya berafiliasi UMSIDA. Afiliasi ditentukan OpenAlex dari metadata artikel.'),
@@ -617,6 +617,13 @@
         df('FWCI', 'Field-Weighted Citation Impact: sitasi suatu karya dibanding rata-rata dunia untuk bidang, tahun, dan jenis karya yang sama. Rata-ratanya mudah terangkat oleh beberapa karya yang sangat banyak disitasi.'),
         df('Penulis dari luar UMSIDA', 'Porsi kemunculan penulis yang afiliasinya terbaca dan bukan UMSIDA. Penulis tanpa afiliasi terbaca tidak ikut dihitung.'),
         df('Kolaborasi', 'Internasional bila ada afiliasi di luar Indonesia; nasional bila ada institusi lain di Indonesia; selain itu hanya UMSIDA.')),
+      el('h2', null, 'Kesiapan akreditasi dan Scopus'), el('dl', null,
+        df('Sumber data', 'Beranda setiap jurnal, halaman kebijakan yang tertaut dari beranda, halaman editor dan mitra bestari, arsip tiga tahun terakhir, dan hingga 10 artikel contoh. DOI dan rujukan dicek ke Crossref dan doi.org, indeksasi ke DOAJ, sitasi dan asal penulis ke OpenAlex.'),
+        df('Acuan akreditasi', el('a', { href: 'https://lldikti16.kemdiktisaintek.go.id/wp-content/uploads/2026/07/PERMENDIKTISAINTEK_Nomor_9_Tahun_2026_Tentang_AKREDITASI_JURNAL.pdf' }, 'Permendiktisaintek 9/2026'), ' dan petunjuk teknis Kepdirjen Sains dan Teknologi 374/2026: nilai 90 ke atas peringkat 1, 80 peringkat 2, 70 peringkat 3, 60 peringkat 4. Tata kelola berbobot 46 poin dan mutu artikel 54 poin.'),
+        df('Acuan Scopus', el('a', { href: 'https://www.elsevier.com/products/scopus/content/content-policy-and-selection' }, 'Kebijakan pemilihan konten Scopus'), '. Lima syarat minimum dicek terpisah dari faktor penguat, seperti sebaran negara dan sitasi.'),
+        df('Unsur terukur', 'Jumlah perkiraan nilai pada unsur yang dapat dihitung dari luar. Unsur yang bergantung pada bukti di dalam OJS memakai nilai tertinggi yang mungkin. Jangan dibaca sebagai ramalan peringkat.'),
+        df('Yang tidak dapat diperiksa', 'Bukti telaah, rekam jejak editor dan mitra bestari, mutu isi artikel, serta akun editor untuk asesor.'),
+        df('Kemungkinan keliru', 'Pemeriksaan membaca teks. Kebijakan yang berupa gambar atau berada di halaman yang tidak tertaut dari beranda dapat tercatat belum ada. Buka tautan pada setiap butir sebelum bertindak.')),
       el('h2', null, 'Batasan'), el('ul', null,
         el('li', null, 'Cakupan OpenAlex berbeda dari Scopus, Web of Science, SINTA, dan Google Scholar, jadi angkanya tidak akan sama.'),
         el('li', null, 'Karya dengan metadata afiliasi yang kosong atau salah tidak terhitung sebagai karya UMSIDA.'),
@@ -625,6 +632,8 @@
   }
 
   const tidakAda = (apa, kembali) => utama.replaceChildren(el('h1', null, apa + ' tidak ditemukan'), el('p', null, el('a', { href: kembali }, 'Kembali ke daftar')));
+
+  const kesiapan = window.buatKesiapan({ el, angka, batang, tabel, saringan, ganti, ekor, muat, terbitanJurnal, tidakAda, sitasiPerTahun, utama, bulat, persen, K: { TAHUN, NEGARA, INST, NUMS } });
 
   // ---------- Rute ----------
   let urutan = 0;
@@ -637,12 +646,13 @@
     for (const l of document.querySelectorAll('.atas nav a')) { if (l.dataset.modul === modul) l.setAttribute('aria-current', 'page'); else l.removeAttribute('aria-current'); }
     try {
       if (modul === 'metode') halMetode();
-      else if (modul === 'jurnal' || modul === 'publikasi') {
+      else if (['jurnal', 'publikasi', 'kesiapan'].includes(modul)) {
         if (!window['DATA_' + modul.toUpperCase()]) utama.replaceChildren(el('p', { class: 'muat' }, 'Memuat data…'));
-        const d = await muat(modul);
+        const [d, dj] = await Promise.all([muat(modul), modul === 'kesiapan' ? muat('jurnal') : null]);
         if (ini !== urutan) return;
-        document.getElementById('waktu-data').textContent = 'Data disalin ' + new Date(d.waktu).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Jakarta' });
-        if (modul === 'jurnal') a ? halDetailJurnal(d, par, a) : halJurnal(d, par);
+        document.getElementById('waktu-data').textContent = (modul === 'kesiapan' ? 'Situs jurnal diperiksa ' : 'Data disalin ') + new Date(d.waktu).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Jakarta' });
+        if (modul === 'kesiapan') a ? kesiapan.rinci(d, dj, par, decodeURIComponent(a)) : kesiapan.daftar(d, dj, par);
+        else if (modul === 'jurnal') a ? halDetailJurnal(d, par, a) : halJurnal(d, par);
         else if (a === 'penulis' && b) halPenulis(d, par, b);
         else halPublikasi(d, par, ['penulis', 'daftar'].includes(a) ? a : '');
       } else tidakAda('Halaman', '#/jurnal');
