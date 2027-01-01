@@ -23,6 +23,14 @@ jobs:
       url: ${{ steps.pages.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
+      # Statistik jurnal tidak disimpan di repo publik; salinan terakhirnya ada di Firestore.
+      - name: Ambil data terkunci dari Firebase
+        if: github.event_name != 'push'
+        continue-on-error: true
+        shell: pwsh
+        env:
+          FIREBASE_AKUN: ${{ secrets.FIREBASE_AKUN }}
+        run: ./skrip/firebase.ps1 -Ambil
       - name: Perbarui data dari OpenAlex
         if: github.event_name != 'push'
         shell: pwsh
@@ -39,6 +47,18 @@ jobs:
         env:
           OPENALEX_API_KEY: ${{ secrets.OPEN_ALEX }}
         run: ./skrip/cek-kesiapan.ps1
+      - name: Susun statistik tiga edisi terakhir
+        if: github.event_name != 'push' && !cancelled()
+        shell: pwsh
+        env:
+          OPENALEX_API_KEY: ${{ secrets.OPEN_ALEX }}
+        run: ./skrip/cek-edisi.ps1
+      - name: Kirim data terkunci ke Firebase
+        if: github.event_name != 'push' && !cancelled()
+        shell: pwsh
+        env:
+          FIREBASE_AKUN: ${{ secrets.FIREBASE_AKUN }}
+        run: ./skrip/firebase.ps1
       - name: Simpan data baru
         if: github.event_name != 'push' && !cancelled()
         run: |
@@ -48,7 +68,7 @@ jobs:
           git diff --cached --quiet || (git commit -m "Perbarui data" && git push)
       - name: Siapkan berkas situs
         if: ${{ !cancelled() }}
-        run: mkdir _situs && cp -r index.html aset data _situs/
+        run: mkdir -p _situs/data && cp -r index.html aset _situs/ && cp data/kesiapan.js data/publikasi.js data/ringkas-jurnal.js _situs/data/
       - uses: actions/upload-pages-artifact@v5
         if: ${{ !cancelled() }}
         with:
