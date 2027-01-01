@@ -2,7 +2,7 @@
 (() => {
   // Urutan kolom satu baris karya; harus sama dengan skrip/perbarui-data.ps1.
   const ID = 0, JUDUL = 1, DOI = 2, TAHUN = 3, TIPE = 4, SITASI = 5, FWCI = 6, SITTHN = 7, OA = 8, SUMBER = 9,
-    BIDANG = 10, TOPIK = 11, TANDA = 12, NPEN = 13, NUMS = 14, NKOSONG = 15, PENULIS = 16, NEGARA = 17, INST = 18, SDG = 19;
+    BIDANG = 10, TOPIK = 11, TANDA = 12, NPEN = 13, NUMS = 14, NKOSONG = 15, PENULIS = 16, NEGARA = 17, INST = 18, SDG = 19, NLN = 20, NASEAN = 21;
   const utama = document.getElementById('utama');
   const nf = new Intl.NumberFormat('id-ID');
   const nf1 = new Intl.NumberFormat('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -79,7 +79,7 @@
     return h;
   }
   function ringkas(rows) {
-    const o = { n: rows.length, sitasi: 0, disitasi: 0, i10: 0, top10: 0, nPen: 0, nUms: 0, nKosong: 0, doi: 0, lengkap: 0 };
+    const o = { n: rows.length, sitasi: 0, disitasi: 0, i10: 0, top10: 0, nPen: 0, nUms: 0, nKosong: 0, ln: 0, asean: 0, doi: 0, lengkap: 0 };
     let fw = 0, nFw = 0;
     const neg = new Set();
     for (const w of rows) {
@@ -88,7 +88,7 @@
       if (w[SITASI] >= 10) o.i10++;
       if (w[FWCI] != null) { fw += w[FWCI]; nFw++; }
       if (w[TANDA] & 1) o.top10++;
-      o.nPen += w[NPEN]; o.nUms += w[NUMS]; o.nKosong += w[NKOSONG];
+      o.nPen += w[NPEN]; o.nUms += w[NUMS]; o.nKosong += w[NKOSONG]; o.ln += w[NLN]; o.asean += w[NASEAN];
       if (w[DOI]) o.doi++;
       if (w[NPEN] > 0 && w[NKOSONG] === 0) o.lengkap++;
       for (const n of w[NEGARA]) neg.add(n);
@@ -99,6 +99,7 @@
     o.negara = neg.size;
     const kenal = o.nPen - o.nKosong;
     o.eksternal = kenal ? (kenal - o.nUms) / kenal : null;
+    o.internal = kenal ? o.nUms / kenal : null;
     return o;
   }
   // Sitasi yang diterima pada tahun Y oleh karya terbitan Y-1 dan Y-2, dibagi jumlah karya itu.
@@ -311,7 +312,7 @@
     }
     return d.jurnal = d.profil.map((p) => {
       const k = kat.get(p.id) || {};
-      return { ...p, nama: k.nama || p.nama, singkatan: k.singkatan || '', akreditasi: k.akreditasi || 'Belum dipetakan', bidang: k.bidang || 'Belum dipetakan', url: k.url || p.url, karya: perSumber.get(p.id) || [] };
+      return { ...p, nama: k.nama || p.nama, singkatan: k.singkatan || '', akreditasi: k.akreditasi || 'Belum dipetakan', sampai: k.akreditasi_sampai || null, sampaiNomor: k.akreditasi_nomor || '', bidang: k.bidang || 'Belum dipetakan', url: k.url || p.url, karya: perSumber.get(p.id) || [] };
     });
   }
 
@@ -398,19 +399,25 @@
         el('div', { class: 'kisi' }, grafikDasar(d, rows, [a, b], 'Artikel')),
         el('h2', null, 'Perbandingan antarjurnal'),
         el('div', { class: 'kartu' }, tabel({
-          data: baris, urut: 3, perHal: 50, cari: 'Cari nama, singkatan, atau ISSN', berkas: 'kinerja-jurnal-umsida', label: 'Perbandingan kinerja jurnal',
+          data: baris, urut: 7, perHal: 50, cari: 'Cari nama, singkatan, atau ISSN', berkas: 'kinerja-jurnal-umsida', label: 'Perbandingan kinerja jurnal',
           teks: (x) => [x.nama, x.singkatan, x.issn.join(' '), x.bidang].join(' '),
           kol: [
             { nama: 'Jurnal', kelas: 'utama', nilai: (x) => x.nama, isi: (x) => [el('a', { href: `#/jurnal/${x.id}${ekor(par)}` }, x.nama), el('div', { class: 'sub' }, [x.singkatan, x.bidang].filter(Boolean).join(' · '))] },
             { nama: 'Akreditasi', nilai: (x) => x.akreditasi },
+            { nama: 'Akreditasi berakhir', kelas: 'rapat', nilai: (x) => x.sampai, tip: 'Tahun terbitan terakhir yang dicakup akreditasi menurut SINTA; nomornya dari sertifikat di situs jurnal bila ada',
+              csv: (x) => [x.sampai, x.sampaiNomor].filter(Boolean).join(', '),
+              isi: (x) => (!x.sampai ? '\u2013' : [String(x.sampai), x.sampaiNomor && el('div', { class: 'sub' }, x.sampaiNomor),
+                x.sampai <= d.tahunKini && el('div', { class: 'sub segera' }, x.sampai < d.tahunKini ? 'Sudah lewat' : 'Tahun ini')]) },
             { nama: 'Artikel', num: true, nilai: (x) => x.r.n, fmt: bulat },
+            { nama: 'Penulis internal', num: true, nilai: (x) => x.r.internal, fmt: persen, tip: 'Porsi penulis UMSIDA dari penulis yang afiliasinya terbaca' },
+            { nama: 'Penulis luar negeri', num: true, nilai: (x) => x.r.ln, fmt: bulat, tip: 'Jumlah penulis yang afiliasinya hanya di luar Indonesia. Penulis dihitung di setiap artikelnya.' },
+            { nama: 'Penulis Asia Tenggara', num: true, nilai: (x) => x.r.asean, fmt: bulat, tip: 'Bagian dari penulis luar negeri, tanpa Indonesia' },
             { nama: 'Sitasi', num: true, nilai: (x) => x.r.sitasi, fmt: bulat },
             { nama: `Terbit ${d.Y - 9}–${d.Y}`, isi: (x) => trend(x.tren) },
             { nama: 'Sitasi per artikel', num: true, nilai: (x) => x.r.perKarya, fmt: des1 },
             { nama: 'h-index', num: true, nilai: (x) => x.r.h, fmt: bulat },
             { nama: `Dampak 2 tahun (${d.Y})`, num: true, nilai: (x) => x.dampak, fmt: des2, tip: `Sitasi tahun ${d.Y} ke artikel terbitan ${d.Y - 2}–${d.Y - 1}, dibagi jumlah artikelnya. Tidak terpengaruh saringan tahun.` },
             { nama: 'FWCI rata-rata', num: true, nilai: (x) => x.r.fwci, fmt: des2, tip: '1,00 = rata-rata dunia pada bidang, tahun, dan jenis karya yang sama' },
-            { nama: 'Penulis luar', num: true, nilai: (x) => x.r.eksternal, fmt: persen, tip: 'Porsi penulis yang afiliasinya bukan UMSIDA, dari penulis yang afiliasinya terbaca' },
             { nama: 'Negara', num: true, nilai: (x) => x.r.negara, fmt: bulat },
           ],
         })),
@@ -618,6 +625,8 @@
       el('p', { class: 'ket' }, 'Angka kinerja dihitung dari data terbuka OpenAlex. Kesiapan akreditasi dan Scopus dibaca langsung dari situs tiap jurnal. Tanggal pengambilan data tertera di bagian bawah halaman.'),
       el('h2', null, 'Cakupan'), el('dl', null,
         df('Jurnal terbitan', 'Semua sumber yang penerbitnya tercatat sebagai Universitas Muhammadiyah Sidoarjo di OpenAlex. Nama, bidang, dan akreditasi SINTA mengikuti katalog ', el('a', { href: 'https://journal.umsida.ac.id/' }, 'Portal Jurnal UMSIDA'), ' per 1 Januari 2027.'),
+        df('Akhir akreditasi', 'Tahun terbitan terakhir yang dicakup akreditasi, dari riwayat akreditasi di SINTA per 1 Januari 2027. Nomor terbitannya dari sertifikat di situs jurnal bila ada.'),
+        df('Penulis luar negeri', 'Penulis yang negaranya terbaca di OpenAlex dan tidak ada afiliasi Indonesianya. Asia Tenggara adalah bagian darinya, tanpa Indonesia. Seorang penulis dihitung di setiap artikelnya.'),
         df('Akses', 'Statistik jurnal terbitan hanya dapat dibuka dengan login Google @umsida.ac.id. Bagian lain terbuka untuk umum.'),
         df('Publikasi sivitas', 'Semua karya yang sedikitnya satu penulisnya berafiliasi UMSIDA. Afiliasi ditentukan OpenAlex dari metadata artikel.'),
         df('Preprint', 'Tidak ikut dihitung kecuali dipilih pada saringan jenis karya. Jumlahnya besar dan sebagian dapat merupakan versi awal dari artikel yang juga terhitung.'),

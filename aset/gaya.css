@@ -187,3 +187,6 @@ h4 { font-size: 13px; margin: 18px 0 0; color: var(--tinta-2); font-weight: 600;
   .butir li { grid-template-columns: minmax(0, 1fr); gap: 4px; }
 }
 @media print { .saring, .alat, .hal, details, .atas nav { display: none; } }
+
+.sub.segera { color: var(--tinta); font-weight: 600; }
+td.rapat { white-space: nowrap; }
