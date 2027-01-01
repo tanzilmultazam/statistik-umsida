@@ -29,7 +29,7 @@ $semua = @(foreach ($j in $cfg.jurnal) {
 })
 
 $pekerja = {
-    param($j, $semua, $CacheDir, $kini, $bersama)
+    param($j, $semua, $CacheDir, $kini, $bersama, $dulu)
     $ErrorActionPreference = 'Stop'
     $ProgressPreference = 'SilentlyContinue'
     $utf8 = New-Object System.Text.UTF8Encoding($false)
@@ -90,6 +90,11 @@ $pekerja = {
         $p = $en / ($en + $id)
         if ($p -ge 0.85) { return 'en' } elseif ($p -le 0.15) { return 'id' } else { return 'campur' }
     }
+    # Sumber primer: artikel jurnal, prosiding, tesis, dan sejenisnya. Ditaksir dari bentuk rujukannya.
+    function Test-Primer([string]$x) {
+        if ($x -match '10\.\d{4,9}/978|\bISBN\b') { return $false }
+        return [regex]::IsMatch($x, '\b10\.\d{4,9}/|\bjournals?\b|\bjurnal\b|\bvol(?:ume)?\b\.?|\bno\.\s*\d|\b\d{1,4}\s*\(\d{1,3}\)|proceedings?|prosiding|conference|symposium|dissertation|disertasi|\bthesis\b|\btesis\b|skripsi|\bet al\b.{0,200}\bpp?\.\s*\d', $opsi)
+    }
     function Test-Issn([string]$x) {
         $d = $x.Replace('-', ''); $n = 0
         for ($i = 0; $i -lt 7; $i++) { $n += (8 - $i) * [int][string]$d[$i] }
@@ -132,6 +137,7 @@ $pekerja = {
     $h = Get-Laman $j.url
     if ($h.kode -eq 0) { throw 'Situs tidak menjawab' }
     if ($h.kode -ne 200) { $f.galat = "Situs tidak dapat dibuka (kode $($h.kode))"; return ($f | ConvertTo-Json -Depth 8 -Compress) }
+    $f.judul = ([Net.WebUtility]::HtmlDecode([regex]::Match($h.isi, '<title>(.*?)</title>', $opsi).Groups[1].Value) -replace '\s+', ' ').Trim()
     $f.ojs = [regex]::Match($h.isi, 'Open Journal Systems ([\d.]+)').Groups[1].Value
     $basis = [regex]::Match($h.isi, 'https?://[^"'']+?/index\.php/[A-Za-z0-9_-]+(?=/(?:about|issue|login|search))').Value
     if (-not $basis) { $basis = $j.url.TrimEnd('/') }
@@ -219,6 +225,8 @@ $pekerja = {
         kriteria = [regex]::IsMatch($t, 'originality|novelty|methodolog|scientific merit|criteria|kebaruan|orisinal', $opsi)
         keputusan = [regex]::IsMatch($t, 'accept|reject|revision|final decision|keputusan|diterima', $opsi)
         similaritas = [regex]::IsMatch($t, 'plagiar|similarity|turnitin|similaritas', $opsi)
+        tahapan = [regex]::IsMatch($t, '(?:initial|preliminary|pre-?|desk)[- ]?(?:screening|review|evaluation|check|assessment)|\b(?:stages?|steps?|rounds?|workflow|flowchart)\b|first(?:ly)?,? .{0,80}\bthen\b|tahap|alur|\b(?:editors?|reviewers?)\s+(?:will\s+)?(?:sends?|forwards?|returns?|assigns?)\b|(?:sent|forwarded|assigned) to (?:the |at least |two )*reviewers?|dikirim(?:kan)? (?:ke|kepada) (?:mitra|reviewer)', $opsi)
+        kualifikasi = [regex]::IsMatch($t, '\b(?:reviewers?|referees?|mitra bestari)\b[^.|]{0,90}\b(?:expert\w*|qualif\w*|competen\w*|experienced?|speciali[sz]\w*|h-index|pakar|ahli|kompeten\w*|kualifikasi)\b|\b(?:expert\w*|qualified|competent|experienced)\b[^.|]{0,50}\b(?:reviewers?|referees?)\b', $opsi)
     }
     $f.jalurCepat = ''
     $m = [regex]::Match($semuaTeks, 'fast[- ]?track', $opsi); if ($m.Success) { $f.jalurCepat = Get-Kutipan $semuaTeks $m }
@@ -242,6 +250,13 @@ $pekerja = {
     $f.sertifikat = [regex]::IsMatch($h.isi, '<img[^>]*(?:sertif|certificate|akreditasi)[^>]*>', $opsi)
     $f.sintaTautan = [regex]::Match($h.isi, 'https?://sinta\.[^"'']+/journals/[^"'']+', $opsi).Value
 
+    # Prapublikasi (D.1): label pada beranda, menu, atau halaman jurnal. Diperiksa lagi pada arsip di bawah.
+    $polaPra = '\b(?:articles? in[- ]press|issues? in[- ]progress|online first|early view|accepted manuscripts?)\b'
+    $f.prapub = [regex]::Match($beranda + ' | ' + (@($tautan.Values) -join ' | '), $polaPra, $opsi).Value
+    # C.4 a dan f: ISSN harus bertautan ke basis data ISSN, kontak harus memuat alamat fisik.
+    $f.issnTaut = [regex]::IsMatch($h.isi, 'href="[^"]*(?:portal\.issn\.org|issn\.(?:brin|lipi|pdii\.lipi)\.go\.id)', $opsi)
+    $f.alamat = [regex]::IsMatch([string]$milik['kontak'] + ' | ' + $bingkai + ' | ' + $beranda, '\b(?:Jl|Jln|Jalan|Street|Raya)\b\.?\s*\w+|Kode Pos|\b61\d{3}\b', $opsi)
+
     Write-Catatan 'mutu'
     # --- Dewan editor dan mitra bestari ---
     function Get-Dewan([string]$kunci) {
@@ -253,6 +268,18 @@ $pekerja = {
     }
     $f.editor = Get-Dewan 'editorial(team|masthead|board)'
     $f.mitra = Get-Dewan '^reviewers?$|reviewerlist|mitra|^reviewers?acknow'
+    # h-indeks editor yang mencantumkan ORCID, dihitung OpenAlex. Yang disimpan hanya jumlahnya, bukan nama.
+    $f.hindeks = $null
+    if ($f.editor) {
+        $orc = @([regex]::Matches($mentah[$f.editor.u], 'orcid\.org/(\d{4}-\d{4}-\d{4}-\d{3}[\dX])') | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique -First 50)
+        if ($orc.Count) {
+            try {
+                $uo = 'https://api.openalex.org/authors?per-page=100&select=orcid,summary_stats&filter=orcid:' + ($orc -join '|'); if ($env:OPENALEX_API_KEY) { $uo += '&api_key=' + $env:OPENALEX_API_KEY }
+                $hi = @{}; foreach ($x in @((Invoke-RestMethod $uo -UserAgent 'statistik-publikasi/1.0' -TimeoutSec 30).results)) { $v = [int]$x.summary_stats.h_index; if (-not $hi.ContainsKey($x.orcid) -or $v -gt $hi[$x.orcid]) { $hi[$x.orcid] = $v } }
+                $f.hindeks = @{ orcid = $orc.Count; n = $hi.Count; h3 = @($hi.Values | Where-Object { $_ -ge 3 }).Count; h5 = @($hi.Values | Where-Object { $_ -ge 5 }).Count }
+            } catch { if ($dulu) { $f.hindeks = $dulu.hindeks } }
+        }
+    }
     if ($f.editor -and $f.mitra) {
         $idSama = @($f.editor.idS | Where-Object { $f.mitra.idS -contains $_ })
         $kunciNama = { param($x) ($x.ToLower() -replace '[^a-z ]', '' -replace '\s+', ' ').Trim() }
@@ -323,6 +350,7 @@ $pekerja = {
     for ($n = 1; $n -le 4; $n++) {
         $u = "$basis/issue/archive"; if ($n -gt 1) { $u += "/$n" }
         $r = Get-Laman $u; if ($r.kode -ne 200) { break }
+        if (-not $f.prapub) { $f.prapub = [regex]::Match($r.isi, $polaPra, $opsi).Value }
         $baru = 0
         foreach ($m in [regex]::Matches($r.isi, '/issue/view/(\d+)(?=["/])')) { if (-not $idTerbit.Contains($m.Groups[1].Value)) { $idTerbit.Add($m.Groups[1].Value); $baru++ } }
         if (-not $baru -or $r.isi -notmatch ('issue/archive/' + ($n + 1) + '\b')) { break }
@@ -362,12 +390,12 @@ $pekerja = {
 
     Write-Catatan 'terbitan'
     # --- Contoh artikel terbaru ---
-    $pdfDiuji = $false; $macet = 0
+    $pdfDiuji = $false; $macet = 0; $alamatPdf = New-Object Collections.Generic.List[string]
     foreach ($a in $artikelSampel) {
         if ($macet -ge 2) { break }
         $r = Get-Laman "$basis/article/view/$a" 1 12000; if ($r.kode -ne 200) { if ($r.kode -eq 0) { $macet++ }; $f.sampel += @{ a = $a; k = $r.kode }; continue }
         $meta = { param($n) @([regex]::Matches($r.isi, '<meta name="' + $n + '"[^>]*content="([^"]*)"', $opsi) | ForEach-Object { [Net.WebUtility]::HtmlDecode($_.Groups[1].Value).Trim() }) }
-        $rujuk = @(& $meta 'citation_reference'); $baruR = 0; $adaT = 0
+        $rujuk = @(& $meta 'citation_reference'); $baruR = 0; $adaT = 0; $primer = @($rujuk | Where-Object { Test-Primer $_ }).Count
         foreach ($x in $rujuk) { $y = @([regex]::Matches(($x -replace 'https?://\S+', ''), '(?<!\d)(19[5-9]\d|20[0-3]\d)(?!\d)') | ForEach-Object { [int]$_.Value } | Where-Object { $_ -le $kini }); if ($y.Count) { $adaT++; if (($y | Measure-Object -Maximum).Maximum -ge $kini - 10) { $baruR++ } } }
         $abs = (& $meta 'DC\.Description') -join ' '
         $pdf = @(& $meta 'citation_pdf_url')[0]; $pk = -1
@@ -380,9 +408,46 @@ $pekerja = {
                 if ($pk -ne 1) { if ($ex -is [Net.WebException] -and $ex.Response) { $ex.Response.Close() } else { $pk = -1 } }
             }
         }
-        $in = @(& $meta 'citation_author_institution' | Where-Object { $_ })
-        $f.sampel += @{ a = $a; k = 200; doi = @(& $meta 'citation_doi')[0]; issn = @(& $meta 'citation_issn')[0]; pdf = [bool]$pdf; pk = $pk; r = $rujuk.Count; rt = $adaT; rb = $baruR; bhs = (Get-Bahasa $abs); abs = [regex]::Matches($abs, '\w+').Count; np = @(& $meta 'citation_author').Count; ni = $in.Count; kunci = @(& $meta 'DC\.Subject').Count; riwayat = [regex]::IsMatch($r.isi, '\b(Received|Accepted|Submitted|Diterima)\b\s*(?:<[^>]+>|\s|:){0,12}\d', $opsi) }
+        if ($pdf) { $alamatPdf.Add($pdf) }
+        $in = @(& $meta 'citation_author_institution' | Where-Object { $_ }); $pn = @(& $meta 'citation_author' | Where-Object { $_ })
+        # G.2: nama minimal dua kata, nama belakang tidak satu huruf, tanpa gelar.
+        $nmBuruk = @($pn | Where-Object { $w = @($_.Trim() -split '\s+'); $w.Count -lt 2 -or $w[-1] -match '^\p{L}\.?$' -or $_ -match '\b(Prof|Dr|Drs|Dra|Ir|S\.?Pd|M\.?Pd|M\.?Si|M\.?Kes|S\.?T|M\.?T|S\.?E|M\.?M|S\.?H|M\.?H|Ph\.?D)\b\.' }).Count
+        $f.sampel += @{ a = $a; k = 200; doi = @(& $meta 'citation_doi')[0]; issn = @(& $meta 'citation_issn')[0]; pdf = [bool]$pdf; pk = $pk; r = $rujuk.Count; rt = $adaT; rb = $baruR; bhs = (Get-Bahasa $abs); abs = [regex]::Matches($abs, '\w+').Count; rp = $primer; np = $pn.Count; nb = $nmBuruk; ni = $in.Count; nn = @($in | Where-Object { (Get-Negara $_).Count }).Count; kunci = @(& $meta 'DC\.Subject').Count; riwayat = [regex]::IsMatch($r.isi, '\b(Received|Accepted|Submitted|Diterima)\b\s*(?:<[^>]+>|\s|:){0,12}\d', $opsi) }
     }
+
+    # --- Sembilan unsur kelengkapan PDF (G.1), hanya bila pdftotext tersedia (di GitHub Actions) ---
+    $f.galley = $null
+    if (Get-Command pdftotext -ErrorAction SilentlyContinue) {
+        $uji = New-Object Collections.Generic.List[object]
+        foreach ($a in @($alamatPdf | Select-Object -Unique)) {
+            if ($uji.Count -ge 3 -or $macet -ge 2) { break }
+            $tmp = [IO.Path]::GetTempFileName()
+            try {
+                Start-Sleep -Milliseconds 400
+                $q = [Net.HttpWebRequest]::Create($a); $q.UserAgent = 'statistik-publikasi/1.0'; $q.Timeout = 30000; $q.ReadWriteTimeout = 30000
+                $z = $q.GetResponse(); try { if ($z.ContentLength -gt 15MB) { continue }; $s = [IO.File]::Create($tmp); try { $z.GetResponseStream().CopyTo($s) } finally { $s.Dispose() } } finally { $z.Dispose() }
+                $pt = (& pdftotext -enc UTF-8 -q $tmp - ) -join "`n"
+                if ($pt.Length -lt 500) { continue }
+                $dpn = $pt; $ff = $pt.IndexOf([char]12); if ($ff -gt 300) { $dpn = $pt.Substring(0, $ff) }
+                # Halaman sampul dari OJS dihitung bersama halaman sesudahnya.
+                if ($dpn.Length -lt 1500) { $dpn = $pt.Substring(0, [Math]::Min(6000, $pt.Length)) }
+                $kn = @(($j.nama.ToLower() -replace '[^a-z ]', ' ').Split(' ') | Where-Object { $_.Length -gt 3 }); $dl = $dpn.ToLower()
+                $uji.Add(@{
+                    sirahan = ((@($kn | Where-Object { $dl.Contains($_) }).Count -ge [Math]::Ceiling($kn.Count * 0.7)) -or $dpn -cmatch ('\b' + [regex]::Escape($j.s) + '\b')) -and $dpn -match '\bvol(?:ume)?\b\.?\s*\d' -and $dpn -match '\b20\d{2}\b'
+                    lisensi = $dpn -match 'creative commons|\bCC[- ]BY|open access article|lisensi'
+                    hakcipta = $dpn -match 'copyright|hak cipta|\u00A9'
+                    riwayat = $dpn -match '(?:received|accepted|revised|published|available online|diterima|direvisi|disetujui|diterbitkan|submitted)\b[^\n]{0,20}\n?[^\n]{0,20}\d{4}'
+                    doi = $dpn -match '\b10\.\d{4,9}/\S+'
+                    ai = $pt -match '(?:declaration|statement|disclos\w*|declare\w*|pernyataan)[^.]{0,80}(?:generative ai|\bAI\b|artificial intelligence|kecerdasan (?:artifisial|buatan))|(?:generative ai|\bAI\b|artificial intelligence|kecerdasan (?:artifisial|buatan))[^.]{0,100}(?:preparation|writing|drafting|editing|proofread\w*|penulisan|penyusunan) (?:of |process|naskah|artikel|this|the)|\bno (?:generative )?(?:ai|artificial intelligence)\b[^.]{0,40}\bused\b'
+                    kontribusi = $pt -match 'authors?.{0,3} contributions?|contributions? of (?:the )?authors?|credit author|kontribusi penulis'
+                    dana = $pt -match '\bfunding\b|funded by|financial support|pendanaan|didanai|sumber dana'
+                    konflik = $pt -match 'conflicts? of interest|competing interests?|konflik kepentingan|benturan kepentingan'
+                })
+            } catch { Write-Catatan "pdf gagal $a"; $macet++ } finally { Remove-Item $tmp -ErrorAction SilentlyContinue }
+        }
+        if ($uji.Count) { $gu = @{ n = $uji.Count }; foreach ($k in 'sirahan', 'lisensi', 'hakcipta', 'riwayat', 'doi', 'ai', 'kontribusi', 'dana', 'konflik') { $gu[$k] = @($uji | Where-Object { $_[$k] }).Count }; $f.galley = $gu }
+    }
+    if (-not $f.galley -and $dulu) { $f.galley = $dulu.galley }
 
     Write-Catatan 'artikel'
     # --- Crossref dan DOAJ ---
@@ -391,10 +456,10 @@ $pekerja = {
         $r = Get-Laman "https://api.crossref.org/journals/$i" 3
         if ($r.kode -ne 200) { continue }
         $cj = ($r.isi | ConvertFrom-Json).message
-        $c = @{ issn = $i; penerbit = $cj.publisher; total = [int]$cj.counts.'total-dois'; n = 0; kutip = 0; setor = 0; cukup = 0; rt = 0; rb = 0; abstrak = 0; orcid = 0; afiliasi = 0; lisensi = 0; doi = @{} }
-        $kursor = '*'
+        $c = @{ issn = $i; penerbit = $cj.publisher; total = [int]$cj.counts.'total-dois'; n = 0; kutip = 0; setor = 0; cukup = 0; rt = 0; rb = 0; abstrak = 0; orcid = 0; afiliasi = 0; lisensi = 0; doi = @{}; ref = 0; primer = 0; nref = 0; hal = @{}; nSisip = 0; sisip = @() }
+        $kursor = '*'; $tglT = @{}; foreach ($x in $f.terbitan) { if ($x.tgl -and $x.v) { $tglT["$($x.v)|$($x.no)"] = $x } }
         for ($h2 = 0; $h2 -lt 40; $h2++) {
-            $r = Get-Laman ("https://api.crossref.org/journals/$i/works?filter=from-pub-date:" + ($kini - 3) + "&rows=100&select=DOI,resource,reference,references-count,is-referenced-by-count,issue,volume,author,license,abstract&cursor=" + [uri]::EscapeDataString($kursor)) 4
+            $r = Get-Laman ("https://api.crossref.org/journals/$i/works?filter=from-pub-date:" + ($kini - 3) + "&rows=100&select=DOI,resource,reference,references-count,is-referenced-by-count,issue,volume,author,license,abstract,page,published&cursor=" + [uri]::EscapeDataString($kursor)) 4
             if ($r.kode -ne 200) { $c.terpotong = $true; break }
             $msg = ($r.isi | ConvertFrom-Json).message
             if (-not @($msg.items).Count) { break }
@@ -402,6 +467,18 @@ $pekerja = {
                 $c.n++; $c.kutip += [int]$w.'is-referenced-by-count'
                 $nr = [int]$w.'references-count'
                 if ($nr) { $c.setor++; if ($nr -ge 15) { $c.cukup++ } }
+                $rf = @($w.reference | Where-Object { $_ }); $teksR = @($rf | ForEach-Object { if ($_.'journal-title') { 'journal' } else { "$($_.DOI) $($_.unstructured) $($_.'article-title')" } } | Where-Object { $_.Trim().Length -gt 3 })
+                if ($teksR.Count) { $c.nref++; $c.ref += $teksR.Count; $c.primer += @($teksR | Where-Object { Test-Primer $_ }).Count }
+                # Halaman pertama nomor 1 tiap volume, dan artikel yang terbit jauh sesudah nomornya.
+                $kt = "$($w.volume)|$($w.issue)"
+                if ("$($w.issue)" -eq '1' -and [string]$w.page -match '^(\d{1,4})(?:\s*-|$)') { $a1 = [int]$Matches[1]; $v1 = "$($w.volume)"; if (-not $c.hal.ContainsKey($v1)) { $c.hal[$v1] = @{ min = $a1; n = 0 } }; $c.hal[$v1].n++; if ($a1 -lt $c.hal[$v1].min) { $c.hal[$v1].min = $a1 } }
+                $dp = $null; if ($w.published) { $dp = @(@($w.published.'date-parts')[0]) }
+                if ($dp -and $dp.Count -eq 3 -and $tglT.ContainsKey($kt)) {
+                    $ta = Get-Date -Year $dp[0] -Month $dp[1] -Day $dp[2]; $tn = [datetime]::ParseExact($tglT[$kt].tgl, 'yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
+                    $bt = $tglT[$kt].bln; if (-not $bt) { $bt = 12 }; $akhirB = (Get-Date -Year $tglT[$kt].th -Month $bt -Day 1).Date.AddMonths(1)
+                    # Nomor yang dibuka sebelum waktunya wajar diisi bertahap; yang dicatat hanya artikel sesudah bulan terbitnya lewat.
+                    if (($ta - $tn).TotalDays -gt 31 -and ($ta - $akhirB).TotalDays -gt 31) { $c.nSisip++; if ($c.sisip.Count -lt 3) { $c.sisip += @{ d = $w.DOI; t = ('{0}-{1:00}-{2:00}' -f $dp[0], [int]$dp[1], [int]$dp[2]); j = $tglT[$kt].j; n = $tglT[$kt].tgl } } }
+                }
                 foreach ($x in $w.reference) { $y = 0; $mm = [regex]::Match([string]$x.year, '\d{4}'); if ($mm.Success) { $y = [int]$mm.Value } else { $ys = @([regex]::Matches(([string]$x.unstructured -replace 'https?://\S+', ''), '(?<!\d)(19[5-9]\d|20[0-3]\d)(?!\d)') | ForEach-Object { [int]$_.Value } | Where-Object { $_ -le $kini }); if ($ys.Count) { $y = ($ys | Measure-Object -Maximum).Maximum } }; if ($y) { $c.rt++; if ($y -ge $kini - 10) { $c.rb++ } } }
                 if ($w.abstract) { $c.abstrak++ }; if ($w.license) { $c.lisensi++ }
                 if (@($w.author | Where-Object { $_.ORCID }).Count) { $c.orcid++ }
@@ -429,13 +506,13 @@ $pekerja = {
 # Pemutus: berhenti bila server jurnal berturut-turut tidak menjawab, agar tidak membebani server yang sedang bermasalah.
 $bersama = [hashtable]::Synchronized(@{ mati = 0 })
 # Hasil sebelumnya dipakai lagi untuk jurnal yang kali ini gagal diperiksa.
-$lamaJ = @{}; $berkasLama = Join-Path $akar 'data/kesiapan.js'
-if (Test-Path $berkasLama) { foreach ($b in [IO.File]::ReadAllLines($berkasLama, $utf8)) { if ($b.StartsWith('{')) { $b = $b.TrimEnd(','); $o = $b | ConvertFrom-Json; if (-not $o.galat) { $lamaJ[$o.s] = $b } } } }
+$lamaJ = @{}; $lamaO = @{}; $berkasLama = Join-Path $akar 'data/kesiapan.js'
+if (Test-Path $berkasLama) { foreach ($b in [IO.File]::ReadAllLines($berkasLama, $utf8)) { if ($b.StartsWith('{')) { $b = $b.TrimEnd(','); $o = $b | ConvertFrom-Json; if (-not $o.galat) { $lamaJ[$o.s] = $b; $lamaO[$o.s] = $o } } } }
 $daftar = @($semua | Where-Object { -not $Hanya.Count -or $Hanya -contains $_.s })
 $kolam = [runspacefactory]::CreateRunspacePool(1, $Paralel); $kolam.Open()
 $tugas = @(foreach ($j in $daftar) {
     $ps = [powershell]::Create(); $ps.RunspacePool = $kolam
-    [void]$ps.AddScript($pekerja.ToString()).AddArgument($j).AddArgument($semua).AddArgument($CacheDir).AddArgument([DateTime]::UtcNow.Year).AddArgument($bersama)
+    [void]$ps.AddScript($pekerja.ToString()).AddArgument($j).AddArgument($semua).AddArgument($CacheDir).AddArgument([DateTime]::UtcNow.Year).AddArgument($bersama).AddArgument($lamaO[$j.s])
     @{ j = $j; ps = $ps; h = $ps.BeginInvoke() }
 })
 $hasil = New-Object Collections.Generic.List[string]; $gagal = 0
@@ -455,9 +532,29 @@ while ($sisa.Count) {
 }
 $kolam.Close()
 if ($gagal -gt 0.3 * $daftar.Count) { throw "$gagal dari $($daftar.Count) jurnal gagal diperiksa. Data lama tidak diubah." }
+# --- Portal ISSN: nama, penerbit, dan frekuensi terdaftar. Satu permintaan per detik sesuai robots.txt situsnya. ---
+$portal = @{}
+if (Test-Path $berkasLama) { $m = [regex]::Match([IO.File]::ReadAllText($berkasLama, $utf8), '"portal":(\{.*?\}\}),"jurnal"'); if ($m.Success) { foreach ($x in ($m.Groups[1].Value | ConvertFrom-Json).PSObject.Properties) { $portal[$x.Name] = $x.Value } } }
+$dicari = New-Object Collections.Generic.List[string]
+foreach ($b in $hasil) { $o = $b | ConvertFrom-Json; $is = @($o.issn | Where-Object { $_.st -in 'cocok', 'lain' } | ForEach-Object { $_.n }) + @($semua | Where-Object { $_.s -eq $o.s } | ForEach-Object { $_.issn }) + @($o.sampel | ForEach-Object { $_.issn }); foreach ($i in @($is | Where-Object { $_ -match '^\d{4}-\d{3}[\dXx]$' } | Select-Object -Unique -First 4)) { if (-not $dicari.Contains($i)) { $dicari.Add($i) } } }
+$gagalP = 0
+foreach ($i in $dicari) {
+    if ($gagalP -ge 5) { Write-Output '  Portal ISSN tidak menjawab; memakai data lama.' | Out-Host; break }
+    $bp = ''; $isi = ''; if ($CacheDir) { $bp = Join-Path $CacheDir "issn-$i.html" }
+    if ($bp -and (Test-Path $bp)) { $isi = [IO.File]::ReadAllText($bp, $utf8) }
+    else {
+        Start-Sleep -Milliseconds 1100
+        try { $wc = New-Object Net.WebClient; $wc.Encoding = $utf8; $wc.Headers['User-Agent'] = 'statistik-publikasi/1.0'; $isi = $wc.DownloadString("https://portal.issn.org/resource/ISSN/$i"); $gagalP = 0; if ($bp) { [IO.File]::WriteAllText($bp, $isi, $utf8) } } catch { $gagalP++; continue }
+    }
+    $teks = [Net.WebUtility]::HtmlDecode([regex]::Replace([regex]::Replace($isi, '(?s)<(script|style|svg)\b.*?</\1>', ' '), '<[^>]+>', "`n")) -replace '\s*\n\s*', ' | '
+    $ambil = { param($n) [regex]::Match($teks, '\| ' + $n + ': \| ([^|]+) \|').Groups[1].Value.Trim() }
+    $nm = & $ambil 'Title proper'; if (-not $nm) { $nm = & $ambil 'Key title' }
+    if ($nm) { $portal[$i] = @{ nama = $nm; penerbit = (& $ambil '(?:Earliest publisher|Latest publisher|Publisher)'); frek = (& $ambil 'Frequency'); media = (& $ambil 'Medium') } }
+}
+$portalJson = '{}'; if ($portal.Count) { $portalJson = $portal | ConvertTo-Json -Depth 4 -Compress }
 $tuju = Join-Path $akar 'data/kesiapan.js'; if ($Hanya.Count) { $tuju = Join-Path $akar 'data/kesiapan-uji.js.tmp' }
 $waktu = [DateTime]::UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", [Globalization.CultureInfo]::InvariantCulture)
 $katalog = $cfg.jurnal | Where-Object { -not $_.luar_katalog } | ConvertTo-Json -Depth 5 -Compress
-[IO.File]::WriteAllText("$tuju.baru", "window.DATA_KESIAPAN={`"waktu`":`"$waktu`",`"katalog`":$katalog,`"jurnal`":[`n" + ($hasil -join ",`n") + "`n]};`n", $utf8)
+[IO.File]::WriteAllText("$tuju.baru", "window.DATA_KESIAPAN={`"waktu`":`"$waktu`",`"katalog`":$katalog,`"portal`":$portalJson,`"jurnal`":[`n" + ($hasil -join ",`n") + "`n]};`n", $utf8)
 Move-Item -Force "$tuju.baru" $tuju
 Write-Output ("Selesai: {0:N0} KB" -f ((Get-Item $tuju).Length / 1KB)) | Out-Host
