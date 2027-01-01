@@ -1,6 +1,6 @@
 # Mengirim data terkunci (data/jurnal.js, data/edisi.js) ke Firestore, atau mengambil salinan terakhirnya dengan -Ambil.
 # Perlu PowerShell 7 dan variabel lingkungan FIREBASE_AKUN berisi JSON akun layanan (di GitHub: secret bernama FIREBASE_AKUN).
-param([switch]$Ambil)
+param([switch]$Ambil, [ValidateSet('jurnal', 'edisi')][string[]]$Hanya = @('jurnal', 'edisi'))
 
 $ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'
 if ($PSVersionTable.PSVersion.Major -lt 7) { throw 'Skrip ini perlu PowerShell 7.' }
@@ -31,7 +31,7 @@ function Set-Dokumen([string]$nama, $fields) {
     [void](Invoke-RestMethod "$dasar/$nama" -Method Patch -Headers $kepala -ContentType 'application/json' -Body (@{ fields = $fields } | ConvertTo-Json -Depth 5 -Compress) -MaximumRetryCount 3 -RetryIntervalSec 5)
 }
 
-foreach ($nama in $daftar.Keys) {
+foreach ($nama in $Hanya) {
     $berkas = Join-Path $akar "data/$nama.js"; $awalan = "window.$($daftar[$nama])="
     $info = Get-Dokumen $nama
     if ($Ambil) {
